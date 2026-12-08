@@ -230,6 +230,7 @@ function mostrar() {
   $('recorde').textContent = recorde[0] ? diaPorExtenso(recorde[0]) : 'Ainda não há'
   document.title = `${milhoes(d.total)} de tokens`
   $('resumo').textContent = `${numero(d.total)} tokens no total, ${numero(d.hoje)} hoje, ${numero(d.porMinuto)} por minuto.`
+  mostrarProjetos()
   estrada.dados({ ...d, placa: v && { nome: v.destino.nome, km: numero(v.faltam) } })
 }
 
@@ -253,6 +254,49 @@ async function atualizar() {
     estrada.ritmo = 0
   }
 }
+
+// ---------------------------------------------------------------- projetos
+
+const elemento = (nome, texto = '') => Object.assign(document.createElement(nome), { textContent: texto })
+const quilometros = n => n < 5e4 ? '< 0,1' : numero(n / 1e6, n < 1e7 ? 1 : 0)
+const LINHAS = 8                                          // o resto só aparece quando se pede
+const aVer = () => location.hash === '#projetos'
+
+function encher(placa, lista, maior, vazio) {
+  const botao = placa.querySelector('button'), todas = placa.classList.contains('todas')
+  const linhas = lista.slice(0, todas ? undefined : LINHAS).map(p => {
+    const li = elemento('li'), km = elemento('b', `${quilometros(p.tokens)} `), barra = elemento('i')
+    const sessoes = p.sessoes > 1 ? `${numero(p.sessoes)} sessões, a última a` : 'Última vez a'
+    km.append(elemento('small', 'km'))
+    barra.style.setProperty('--parte', (p.tokens / maior).toFixed(4))
+    li.classList.toggle('a-andar', p.aAndar)
+    li.append(elemento('strong', p.nome), km, elemento('small', p.aAndar ? 'A andar agora' : `${sessoes} ${diaPorExtenso(p.ultimo)}`), barra)
+    return li
+  })
+  placa.querySelector('ol').replaceChildren(...(linhas.length ? linhas : [elemento('li', vazio)]))
+  botao.hidden = lista.length <= LINHAS
+  botao.textContent = todas ? 'Ver menos' : `Ver mais ${lista.length - LINHAS}`
+  botao.setAttribute('aria-expanded', String(todas))
+}
+
+let mostrados = ''
+function mostrarProjetos() {
+  if (!dados || !aVer()) return
+  const { projetos, soltas, total } = dados, novo = JSON.stringify([projetos, soltas])
+  if (novo === mostrados) return
+  mostrados = novo
+  const maior = Math.max(1, projetos[0]?.tokens ?? 0, soltas[0]?.tokens ?? 0)
+  encher($('placa-projetos'), projetos, maior, 'Ainda não há projetos')
+  encher($('placa-soltas'), soltas, maior, 'Não há nenhuma')
+  // O Claude Code apaga os registos antigos: esses tokens contam no total, mas já não se sabe de onde são.
+  const perdidos = total - [...projetos, ...soltas].reduce((s, p) => s + p.tokens, 0)
+  $('apagados').textContent = perdidos >= 5e4 ? `. Há mais ${quilometros(perdidos)} km de conversas que o Claude Code já apagou.` : ''
+}
+for (const id of ['placa-projetos', 'placa-soltas']) $(id).querySelector('button').addEventListener('click', () => {
+  $(id).classList.toggle('todas')
+  mostrados = ''
+  mostrarProjetos()
+})
 
 // ---------------------------------------------------------------- som do motor
 
@@ -352,7 +396,7 @@ if (hora !== null) estrada.agora = () => { const d = new Date(); d.setHours(Math
 function medir() {
   const m = $('velocidade').getBoundingClientRect(), t = $('tablier').getBoundingClientRect()
   const c = cena.getBoundingClientRect()
-  estrada.medir(m.left + m.width / 2 - c.left, t.top - c.top, m.top - m.height * .045 - c.top)
+  estrada.medir(m.left + m.width / 2 - c.left, aVer() ? c.height : t.top - c.top, m.top - m.height * .045 - c.top)
   document.documentElement.style.setProperty('--horizonte', `${estrada.horizonte}px`)
   document.documentElement.style.setProperty('--volante', `${estrada.centro}px`)
   escolher(null)
@@ -408,7 +452,7 @@ function pontuar() {
 
 addEventListener('keydown', e => {
   const acao = TECLAS[e.code]
-  if (!acao || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+  if (!acao || aVer() || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
   e.preventDefault()
   comandos[acao] = true
   assumir()
@@ -432,6 +476,24 @@ function virarPara(e) {
   comandos.esquerda = !direita
   mexeu = performance.now()
 }
+
+function mudarAba() {
+  const ver = aVer()
+  document.body.classList.toggle('ver-projetos', ver)
+  $('projetos').hidden = !ver
+  $('mundo').inert = $('tablier').inert = ver
+  for (const a of $('abas').children) {
+    if ((a.hash === '#projetos') === ver) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  }
+  medir()                                                 // sem tablier, a estrada vai até ao fundo
+  if (!ver) return
+  largar()
+  mostrarProjetos()
+  $('projetos').focus({ preventScroll: true })            // para as setas fazerem logo scroll
+}
+addEventListener('hashchange', mudarAba)
+mudarAba()
 
 let antes = performance.now(), lentos = 0, pintado = 0, inclinado = ''
 function quadro(agora) {

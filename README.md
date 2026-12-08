@@ -30,14 +30,27 @@ It was made and tested on Fedora with Firefox. Other systems have not been teste
 - **Small dials:** tokens written by Claude per minute, and today compared with your
   record day.
 - **Screen:** how far you have driven from Lisbon. One million tokens is one kilometre.
-- **City:** one building per day, as many as fit, taller on days with more tokens. The sky follows
-  the time of day in Lisbon.
+- **City:** one building per day, as many as fit, taller on days with more tokens. The sky
+  follows the time of day in Lisbon.
 - **Cars with a light on the roof:** your other active Claude Code sessions.
+
+## Projects
+
+The **Projetos** tab shows which projects used your tokens, as distances on road signs.
+
+![The projects tab, with made-up projects](docs/projetos.jpg)
+
+A project is the folder Claude was working in. Git worktrees count towards the original
+repository. Conversations outside any project are on the brown sign, by title.
+
+Claude Code deletes old session logs. Their tokens stay in your total, but they can no
+longer be matched to a project. The blue sign tells you how many there are.
 
 ## Driving
 
-Steer with the left and right arrows, or A and D. You can also press the side of the road
-you want to move to. There is no accelerator, because Claude sets the speed.
+Steer with the left and right arrows, or A and D. With a mouse or touchscreen, turn off
+**Piloto automático**, then press the side of the road you want to move to. There is no
+accelerator, because Claude sets the speed.
 
 If you hit another car, it goes flying and you slow down. The autopilot takes over after
 10 seconds without steering, or when you switch to another window.
@@ -55,7 +68,8 @@ counted too.
 ## Privacy
 
 The server only listens on `127.0.0.1` and only reads your logs. The page receives totals,
-never the text of your conversations. Nothing is sent to the internet.
+project folder names and conversation titles, never the text of your conversations.
+Nothing is sent to the internet. Check the **Projetos** tab before you share a screenshot.
 
 ## Start it with your computer
 

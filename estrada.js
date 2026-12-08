@@ -103,6 +103,7 @@ export class Estrada {
     this.tablier = Math.min(tablier ?? this.A, this.A)
     this.horizonte = Math.max(60, Math.round(Math.min(this.tablier, topo ?? this.A) * .76))
     this.foco = Math.max(this.L * .42, this.A * .8)
+    this.perto = Math.min(PERTO, ALTURA_OLHOS * this.foco / (this.A - this.horizonte + 1))   // o chão vai até ao fundo do ecrã
     for (const c of [this.tela, this.fundo]) {
       c.width = Math.round(this.L * this.nitidez)
       c.height = Math.round(this.A * this.nitidez)
@@ -313,12 +314,12 @@ export class Estrada {
     const x = this.x, volta = []
     x.fillStyle = tinta
     x.beginPath()
-    for (let z = LONGE; z > PERTO; z /= 1.22) {
+    for (let z = LONGE; z > this.perto; z /= 1.22) {
       const p = this.ponto(a, z)
       x.lineTo(p[0], p[1])
       volta.push(this.ponto(b, z))
     }
-    const p = this.ponto(a, PERTO), q = this.ponto(b, PERTO)
+    const p = this.ponto(a, this.perto), q = this.ponto(b, this.perto)
     x.lineTo(p[0], p[1]); x.lineTo(q[0], q[1])
     while (volta.length) { const v = volta.pop(); x.lineTo(v[0], v[1]) }
     x.fill()
@@ -361,8 +362,8 @@ export class Estrada {
     this.tira(MEIA_ESTRADA - .32, MEIA_ESTRADA - .1, this.tintas.risca)
     const CICLO = 13
     for (let k = Math.floor((this.percurso + PERTO) / CICLO); k * CICLO - this.percurso < 320; k++) {
-      const z = k * CICLO - this.percurso, a = Math.max(PERTO, z), b = z + 5
-      if (b <= PERTO) continue
+      const z = k * CICLO - this.percurso, a = Math.max(this.perto, z), b = z + 5
+      if (b <= this.perto) continue
       x.fillStyle = rgb(misturar([236, 234, 222], ceu.fundo, nevoa(a)), ceu.luz > .5 ? .8 : .95)
       this.faixa(-2.14, -1.98, b, a)
       this.faixa(1.98, 2.14, b, a)

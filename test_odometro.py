@@ -4,13 +4,13 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from odometro import Contador, nome_modelo, sequencias
+from odometro import CASA, Contador, nome_modelo, projeto, sequencias
 
 AGORA = datetime(2026, 12, 8, 12, tzinfo=timezone.utc).timestamp()
 
 
-def linha(saida, cache=1000, quando="2026-12-08T11:58:00.000Z", modelo="claude-opus-5-5", sessao="s1"):
-    return json.dumps({"type": "assistant", "timestamp": quando, "sessionId": sessao, "message": {
+def linha(saida, cache=1000, quando="2026-12-08T11:58:00.000Z", modelo="claude-opus-5-5", sessao="s1", pasta="/tmp"):
+    return json.dumps({"type": "assistant", "timestamp": quando, "sessionId": sessao, "cwd": str(pasta), "message": {
         "model": modelo, "usage": {"output_tokens": saida, "input_tokens": 1, "cache_read_input_tokens": cache}}}) + "\n"
 
 
@@ -59,6 +59,31 @@ class Testes(unittest.TestCase):
         self.assertEqual((self.c.dados(AGORA)["total"], self.c.dados(AGORA)["modelo"]), (0, None))
         self.reg.write_text('{"usage"\n{"usage":1}\n[]\n"usage"\n' + linha(5))
         self.assertEqual(self.c.dados(AGORA)["total"], 1006)
+
+    def test_pasta_para_projeto(self):
+        casa = self.cache.parent
+        for pasta, nome in {"Projects/perseid/app": "perseid", "grao": "grao", "Documents/Projects/x": "x",
+                            "": None, "Projects": None, ".config/Claude/scratch": None, "../fora": None}.items():
+            self.assertEqual(projeto(str(casa / pasta), casa), nome, pasta)
+        copia = casa / "Projects/orbit-wt/claude-2"
+        (copia / "src").mkdir(parents=True)
+        (copia / ".git").write_text(f"gitdir: {casa}/Projects/orbit/.git/worktrees/claude-2\n")
+        self.assertEqual(projeto(str(copia / "src"), casa), "orbit")
+
+    def test_projetos_e_conversas_soltas(self):
+        titulo = lambda tipo, campo, t: json.dumps({"type": tipo, campo: t}) + "\n"
+        r = self.cache.parent / "r/p"
+        (r / "um/subagents").mkdir(parents=True)
+        (r / "um.jsonl").write_text(linha(5, pasta=CASA / "Projects/nao-existe/a") + linha(5, pasta="/tmp/x"))
+        (r / "um/subagents/z.jsonl").write_text(linha(5, pasta="/tmp/y"))
+        (r / "dois.jsonl").write_text(linha(5, quando="2026-12-01T10:00:00.000Z") + titulo("custom-title", "customTitle", "PCBs")
+                                      + titulo("ai-title", "aiTitle", "Outro"))
+        (r / "tres.jsonl").write_text(linha(0, cache=1) + titulo("ai-title", "aiTitle", None))
+        d = self.c.dados(AGORA)
+        self.assertEqual(d["projetos"], [
+            {"nome": "nao-existe", "tokens": 3 * 1006, "ultimo": "2026-12-08", "aAndar": True, "sessoes": 1}])
+        self.assertEqual([(s["nome"], s["tokens"], s["aAndar"]) for s in d["soltas"]], [("PCBs", 1006, False), ("Sem título", 2, True)])
+        self.assertEqual(sum(p["tokens"] for p in d["projetos"] + d["soltas"]), d["total"])
 
     def test_sequencias_e_nomes(self):
         self.assertEqual(sequencias(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-07"], "2026-12-08"), (1, 3))

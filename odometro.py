@@ -3,7 +3,7 @@
 
 Conta como o ecrã Stats do /config: junta o ~/.claude/stats-cache.json, que o Claude Code já
 somou, às linhas dos registos dos dias que ainda lá não estão.
-Só responde a este PC e só envia somas, nunca o conteúdo das conversas.
+Só responde a este PC. Envia somas, nomes de pastas e títulos, nunca o texto das conversas.
 """
 import json
 import sys
@@ -11,6 +11,7 @@ import threading
 import time
 from collections import Counter, defaultdict, deque
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -18,6 +19,9 @@ PORTA = 7777
 AQUI = Path(__file__).resolve().parent
 CASA = Path.home()
 JANELA = 5 * 60  # segundos usados para as velocidades
+# Pastas que guardam projetos, mas não são um projeto.
+ARMARIOS = {"projects", "projetos", "documents", "documentos", "downloads", "transferências", "desktop",
+            "code", "dev", "src", "repos", "git", "github", "workspace"}
 PAGINAS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/estrada.js": ("estrada.js", "text/javascript; charset=utf-8"),
@@ -30,6 +34,29 @@ def nome_modelo(m):
     """claude-opus-5-5 -> Opus 5.5"""
     partes = m.removeprefix("claude-").split("-")
     return " ".join([partes[0].title(), ".".join(p for p in partes[1:] if p.isdigit() and len(p) < 3)]).strip()
+
+
+@lru_cache(maxsize=None)
+def projeto(pasta, casa=CASA):
+    """~/Projects/perseid/app -> perseid. None se a pasta não for de nenhum projeto."""
+    p = Path(pasta)
+    for acima in (p, *p.parents):
+        if acima == casa:
+            break
+        try:                                    # uma cópia de trabalho do git conta para o original
+            original, e_copia, _ = (acima / ".git").read_text().partition("/.git/worktrees/")
+        except (OSError, ValueError):
+            continue
+        if e_copia:
+            p = Path(original.removeprefix("gitdir:").strip())
+        break
+    try:
+        partes = list(p.relative_to(casa).parts)
+    except ValueError:
+        return None
+    while partes and partes[0].lower() in ARMARIOS:
+        partes.pop(0)
+    return partes[0] if partes and not partes[0].startswith(".") else None
 
 
 def sequencias(dias, hoje):
@@ -56,7 +83,9 @@ class Contador:
         self.lidos = {}                         # ficheiro -> bytes já lidos
         self.dias = defaultdict(Counter)        # dia -> modelo -> tokens
         self.sessoes = {}                       # ficheiro de sessão -> primeiro dia
-        self.recentes = deque()                 # (instante, tokens, escritos, sessão)
+        self.recentes = deque()                 # (instante, tokens, escritos, sessão, conversa, projeto)
+        self.conversas = defaultdict(dict)      # conversa -> projeto ou None -> [tokens, último dia]
+        self.titulos = {}                       # conversa -> (foi o utilizador a escolher, título)
 
     def ler(self, agora):
         """Lê só o que foi acrescentado aos registos desde a última vez."""
@@ -81,13 +110,27 @@ class Contador:
             fim = bloco.rfind(b"\n") + 1        # a última linha pode estar a meio
             self.lidos[f] = inicio + fim
             principal = "subagents" not in f.parts
+            partes = f.relative_to(self.registos).parts
+            conversa = partes[1] if len(partes) > 2 else f.stem
             for linha in bloco[:fim].split(b"\n"):
                 if b'"usage"' in linha:
-                    self.juntar(linha, f if principal else None, agora)
+                    self.juntar(linha, f if principal else None, agora, conversa)
+                elif b'-title"' in linha[:200]:
+                    self.dar_titulo(linha, conversa)
         while self.recentes and self.recentes[0][0] < agora - JANELA:
             self.recentes.popleft()
 
-    def juntar(self, linha, sessao, agora):
+    def dar_titulo(self, linha, conversa):
+        try:
+            d = json.loads(linha)
+            escolhido = d["type"] == "custom-title"
+            titulo = d["customTitle" if escolhido else "aiTitle"].strip()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return
+        if titulo and (escolhido or not self.titulos.get(conversa, (False,))[0]):
+            self.titulos[conversa] = (escolhido, titulo)
+
+    def juntar(self, linha, sessao, agora, conversa):
         try:
             d = json.loads(linha)
             if d["type"] != "assistant":
@@ -97,6 +140,7 @@ class Contador:
             tokens = escritos + sum(int(u.get(c) or 0) for c in (
                 "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
             instante = datetime.fromisoformat(quando.replace("Z", "+00:00")).timestamp()
+            onde = projeto(d.get("cwd") or "")
         except (ValueError, KeyError, TypeError, AttributeError):
             return
         dia = quando[:10]                       # o Claude Code também separa os dias em UTC
@@ -104,7 +148,29 @@ class Contador:
         if sessao:
             self.sessoes[sessao] = min(self.sessoes.get(sessao, dia), dia)
         if instante > agora - JANELA:
-            self.recentes.append((instante, tokens, escritos, d.get("sessionId")))
+            self.recentes.append((instante, tokens, escritos, d.get("sessionId"), conversa, onde))
+        soma = self.conversas[conversa].setdefault(onde, [0, dia])
+        soma[0] += tokens
+        soma[1] = max(soma[1], dia)
+
+    def por_projeto(self):
+        """(projetos, conversas sem projeto), do que gastou mais para o que gastou menos."""
+        projetos, soltas = {}, {}
+        ativos = {(r[4], r[5]) for r in self.recentes}
+        for conversa, partes in self.conversas.items():
+            # O que foi feito em pastas temporárias conta para o projeto principal da conversa.
+            principal = max((p for p in partes if p), key=lambda p: partes[p][0], default=None)
+            for onde, (tokens, dia) in partes.items():
+                nome, lista = onde or principal, projetos
+                if not nome:
+                    nome, lista = self.titulos.get(conversa, (False, "Sem título"))[1], soltas
+                p = lista.setdefault(nome, {"nome": nome, "tokens": 0, "ultimo": dia, "aAndar": False, "sessoes": set()})
+                p["tokens"] += tokens
+                p["ultimo"] = max(p["ultimo"], dia)
+                p["aAndar"] |= (conversa, onde) in ativos
+                p["sessoes"].add(conversa)
+        return [sorted(({**p, "sessoes": len(p["sessoes"])} for p in lista.values() if p["tokens"]),
+                       key=lambda p: -p["tokens"]) for lista in (projetos, soltas)]
 
     def ler_cache(self):
         try:
@@ -134,6 +200,7 @@ class Contador:
                     dias[dia] += sum(por_modelo.values())
             sessoes = (c.get("totalSessions") or 0) + sum(d > ate for d in self.sessoes.values())
             recentes = list(self.recentes)
+            projetos, soltas = self.por_projeto()
         dias = {d: n for d, n in sorted(dias.items()) if n}
         atual, maior = sequencias(dias, hoje)
         minutos = JANELA / 60
@@ -149,6 +216,8 @@ class Contador:
             "sessoes": sessoes,
             "seguidos": atual,
             "maiorSequencia": maior,
+            "projetos": projetos,
+            "soltas": soltas,
         }
 
 

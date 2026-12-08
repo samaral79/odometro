@@ -106,12 +106,54 @@
   .teclas button:active, .teclas button[aria-pressed=true] { background: linear-gradient(#171b1c, #2a3032); box-shadow: inset 0 2px 5px rgb(0 0 0 / .7); color: #ffcf7d; }
   #aviso { margin: 0 0 10px; padding: 10px 14px; border-radius: 6px; background: #f3ecd6; color: var(--tinta); }
 
+  #abas { position: fixed; z-index: 2; right: 28px; top: 22px; display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgb(10 18 24 / .62); }
+  #abas a { padding: 8px 16px; border-radius: 5px; color: #f3ecd6; text-decoration: none; font-weight: 700; }
+  #abas a:hover { background: rgb(243 236 214 / .16); }
+  #abas a[aria-current] { background: #f3ecd6; color: var(--tinta); }
+  #abas a:focus-visible, #projetos:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
+
+  /* Os projetos: duas placas de autoestrada por cima da estrada. */
+  #projetos { position: fixed; inset: 0; overflow: auto; padding: 88px 28px 48px; }
+  #projetos:focus-visible { outline-offset: -6px; }
+  .portico { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; align-items: start; max-width: 1180px; margin: 0 auto; }
+  .placa {
+    --placa: #0b4a94; position: relative; padding: 20px 26px 22px; border-radius: 16px; color: #fff;
+    background: linear-gradient(rgb(0 0 0 / calc(var(--noite) * .3)), rgb(0 0 0 / calc(var(--noite) * .3))) var(--placa);
+    border: 4px solid #fff; outline: 5px solid var(--placa); box-shadow: 0 12px 30px 5px rgb(0 0 0 / .4);
+  }
+  .placa.castanha { --placa: #6a3d1c; }
+  .placa::before, .placa::after { content: ""; position: absolute; z-index: -1; top: 100%; height: 100vh; width: 16px; background: linear-gradient(90deg, #6d7574, #c9cecb 40%, #5a6261); }
+  .placa::before { left: 14%; }
+  .placa::after { right: 14%; }
+  .placa h2 { margin: 0 0 8px; font-size: 30px; line-height: 1.1; }
+  .placa ol { list-style: none; margin: 0; padding: 0; }
+  .placa li { display: grid; grid-template-columns: 1fr auto; column-gap: 18px; align-items: center; padding: 7px 0 8px; }
+  .placa li strong { font-size: 21px; line-height: 1.15; overflow-wrap: anywhere; }
+  .placa li b { grid-row: span 2; font-size: 27px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .placa li b small { font-size: 16px; font-weight: 400; }
+  .placa li > small { font-size: 15px; color: #e4ebf2; }
+  .placa.castanha li > small { color: #f3e6d8; }
+  .placa li.a-andar > small { color: #ffd27a; font-weight: 700; }
+  .placa li i { grid-column: 1 / -1; height: 4px; margin-top: 6px; border-radius: 2px; background: linear-gradient(#fff 0 0) 0 / calc(var(--parte) * 100%) no-repeat rgb(255 255 255 / .2); }
+  .placa button { margin-top: 12px; min-height: 40px; padding: 6px 16px; border: 2px solid #fff; border-radius: 8px; background: none; color: #fff; font: 700 16px/1.1 var(--letra); cursor: pointer; }
+  .placa button:hover { background: rgb(255 255 255 / .16); }
+  .placa p { margin: 12px 0 0; font-size: 15px; }
+  .ver-projetos { overflow: hidden !important; }
+  .ver-projetos #abas { background: rgb(10 18 24 / .9); }
+  .ver-projetos :is(#tablier, #farois, #dica, #jogo) { visibility: hidden; }
+
   /* Sem largura para tudo ao lado: a estrada fica em cima e o tablier desce com a página. */
   @media (max-width: 1020px), (max-height: 540px) {
     :root { --d: min(88vw, 480px); --s: calc(var(--d) * .48); }
     body { height: auto; min-height: 100vh; overflow: visible; overflow-x: clip; }
     #mundo { height: 66vh; min-height: 380px; inset: 0 0 auto; }
     #jogo, #dica { left: 12px; top: 12px; }
+    #abas { right: 12px; top: 12px; }
+    #projetos { padding: 76px 16px 32px; }
+    .portico { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
+    .placa { padding: 16px 18px 18px; }
+    .placa::before, .placa::after { height: 40px; }
+    .placa:last-child::before, .placa:last-child::after { height: 100vh; }
     #farois { bottom: auto; height: 30vh; }
     #tablier { position: relative; height: auto; margin-top: max(42vh, 250px); padding-top: 1px; }
     .conjunto { display: grid; grid-template-columns: auto auto; justify-content: center; justify-items: center; height: auto; gap: 34px 4%; padding: 0 16px 36px; margin-top: calc(var(--d) * -.12); }
@@ -123,6 +165,7 @@
 <body>
 <h1 class="so-leitor">Conta-quilómetros de tokens do Claude Code</h1>
 <p class="so-leitor" id="resumo"></p>
+<nav id="abas" aria-label="Vistas"><a href="#viagem" aria-current="page">Viagem</a><a href="#projetos">Projetos</a></nav>
 <div id="mundo">
 <canvas id="fundo" aria-hidden="true"></canvas>
 <canvas id="cena" tabindex="0" role="img" aria-label="Uma estrada com uma cidade ao fundo. Cada prédio é um dia e a altura é o que gastaste. Usa Shift e as setas para os percorrer."></canvas>
@@ -192,6 +235,21 @@
     </section>
   </div>
 </main>
+<section id="projetos" tabindex="-1" aria-label="Projetos" hidden>
+  <div class="portico">
+    <div class="placa" id="placa-projetos">
+      <h2>Projetos</h2>
+      <ol></ol>
+      <button hidden></button>
+      <p>1 km = 1 milhão de tokens<span id="apagados"></span></p>
+    </div>
+    <div class="placa castanha" id="placa-soltas">
+      <h2>Conversas sem projeto</h2>
+      <ol></ol>
+      <button hidden></button>
+    </div>
+  </div>
+</section>
 <script type="module" src="painel.js"></script>
 </body>
 </html>
