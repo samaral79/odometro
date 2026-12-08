@@ -45,7 +45,6 @@ const TEXTURAS = {
   cogumelo: (u, v, face, r) => (u % 5 === 1 || u % 5 === 2) && v % 4 === 1 ? [240, 232, 216] : grao([196, 50, 42], .08)(u, v, face, r),
   esgoto: (u, v, face, r) => misturar([126, 120, 40], [186, 176, 76], (u + v * 3) % 7 === 0 ? .6 : r() * .25),
   lodo: (u, v, face, r) => u > 1 && u < 6 && v > 1 && v < 6 ? grao([88, 72, 40], .16)(u, v, face, r) : grao([118, 128, 58], .1)(u, v, face, r),
-  minerio: (u, v, face, r) => [[1, 2], [2, 2], [2, 1], [5, 4], [6, 4], [5, 5], [1, 6], [2, 6], [5, 1]].some(([a, b]) => a === u && b === v) ? acesa([255, 206, 84]) : pedra(u, v, face, r),
   carvao: (u, v, face, r) => [[1, 1], [2, 1], [5, 2], [5, 3], [2, 5], [3, 5], [6, 6]].some(([a, b]) => a === u && b === v) ? [40, 40, 44] : pedra(u, v, face, r),
   janelao: (u, v, face, r) => face !== 'c' && u > 0 && u < 7 && v > 1 && v < 6 ? acesa([255, 224, 150]) : TEXTURAS.tijolo(u, v, face, r),
   janelaoEscuro: (u, v, face, r) => face !== 'c' && u > 0 && u < 7 && v > 1 && v < 6 ? [60, 72, 84] : TEXTURAS.tijolo(u, v, face, r),
@@ -56,6 +55,22 @@ const TEXTURAS = {
   laje: grao([154, 156, 156], .05),
   fornalha: (u, v, face, r) => face !== 'c' && u > 0 && u < 7 && v > 2 && v < 7 ? acesa([255, 120 + r() * 110, 40]) : TEXTURAS.pedregulho(u, v, face, r),
   apagada: (u, v, face, r) => face !== 'c' && u > 0 && u < 7 && v > 2 && v < 7 ? [36, 34, 36] : TEXTURAS.pedregulho(u, v, face, r),
+}
+Object.assign(TEXTURAS, {
+  musgo: (u, v, face, r) => face === 'c' || v < 2 + (u * 5 % 3 === 1) ? grao([88, 122, 62], .14)(u, v, face, r) : grao([86, 80, 78], .1)(u, v, face, r),
+  cinza: grao([96, 88, 88], .12),
+  ardosia: (u, v, face, r) => grao([84, 86, 100], .09)(u, v, face, r).map(c => c * (v % 3 === 2 && r() < .6 ? .78 : 1)),
+  basalto: (u, v, face, r) => grao([74, 66, 70], .1)(u, v, face, r).map(c => c * (face !== 'c' && u % 3 === 0 ? .74 : 1)),
+  lava: (u, v, face, r) => acesa(misturar([232, 84, 20], [255, 210, 80], (u + v * 3) % 7 === 0 ? .8 : r() * .4)),
+  cristal: (u, v, face, r) => acesa(misturar([142, 84, 206], [232, 196, 255], (u + v) % 4 === 0 ? .7 : r() * .25).map(c => c * (face === 'd' ? .8 : 1))),
+  bau: (u, v, face, r) => face !== 'c' && v === 3 && u > 2 && u < 5 ? acesa([255, 214, 90]) : grao([170, 112, 50], .05)(u, v, face, r).map(c => c * (!u || u === 7 || !v || v === 7 || v === 3 ? .55 : 1)),
+})
+// Cada minério aparece na rocha do seu andar.
+const PINTAS = [[1, 2], [2, 2], [2, 1], [5, 4], [6, 4], [5, 5], [1, 6], [2, 6], [5, 1]]
+for (const [nome, cor, brilha] of [['carvao', [36, 36, 40]], ['ferro', [226, 178, 144]], ['ouro', [255, 206, 84], 1], ['diamante', [120, 244, 238], 1]]) {
+  ['pedra', 'ardosia', 'basalto'].forEach((rocha, andar) => {
+    TEXTURAS[nome + andar] = (u, v, face, r) => PINTAS.some(([a, b]) => a === u && b === v) ? brilha ? acesa(cor) : cor : TEXTURAS[rocha](u, v, face, r)
+  })
 }
 for (const liga of [0, 1]) for (const [nome, x, y] of [['X', 1, 0], ['Y', 0, 1], ['XY', 1, 1]]) TEXTURAS[`cabo${nome}${liga}`] = cabo(x, y, liga)
 // Cada fachada tem três tons, e em cada um há parede (f), janela às escuras (j) e janela acesa (a).

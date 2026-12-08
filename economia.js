@@ -2,6 +2,8 @@
 // pagam impostos, e saem para pagar a luz, a água e o esgoto. Aqui não se desenha nada.
 // É um jogo à parte: nada disto gasta tokens a sério nem muda os números da viagem e dos projetos.
 
+import { ANDARES, tipo as tipoDe } from './minas.js'
+
 export const FILA = 3                                     // máquinas em cada fila da sala; começa-se com uma fila
 export const SALA_MAXIMA = 4                              // filas
 export const POR_CASA = 150                               // pessoas que cabem em cada casa nova
@@ -9,13 +11,14 @@ export const CABE = 60e6                                  // tokens em cada dep�
 export const PRECO_DEPOSITO = 30e6
 export const LIMPEZA = 150e3                              // o que a equipa leva por cada entupimento
 export const ACHADO = 100e3                               // o que se encontra ao limpar um à mão
-export const MINERIO = 500e3
-export const MINERIOS = 14                                // por dia
+export const MINEIROS = 10
+export const PICARETAS = 5                                // madeira, pedra, ferro, ouro e diamante
 export const CENTRAIS = {
   luz: { custo: 10, preco: 8000 },                        // tokens por pessoa e minuto; preço por cada pessoa que a máquina serve
   agua: { custo: 6, preco: 6000 },
 }
 export const IMPOSTOS = [{ paga: 0, humor: .05 }, { paga: 16, humor: 0 }, { paga: 28, humor: -.25 }]
+const FUNDO = [1, 2, 3]                                   // quanto rende um mineiro em cada andar
 const TOLERA = 2, MAX_ENTUPIDOS = 12, CADA = 6            // um entupimento novo a cada 6 minutos
 
 const limitar = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
@@ -40,13 +43,15 @@ export const cabem = e => e.depositos * CABE
 /** As três primeiras máquinas começam no nível 1 e chegam para o dia, mas não para as horas de ponta. */
 const central = blocos => ({ base: Math.max(50, blocos * .05), sala: 1, ligadas: Array(FILA).fill(true), graus: Array(FILA).fill(1), auto: true, nivel: 1 })
 
+const minas = () => ({ dia: '', partidos: {}, picareta: 1, mineiros: 0, andares: 1 })
+
 export function nova({ blocos, total, agora }) {
   return {
-    v: 3, cofre: limitar(blocos * 2000, 1e6, 40e6), depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
+    v: 4, cofre: limitar(blocos * 2000, 1e6, 40e6), depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
     casas: 0, moradores: Math.round(blocos / 4),
     luz: central(blocos), agua: central(blocos),
     esgoto: { auto: true, entupidos: [], conta: 0, relogio: 0, nivel: 1 },
-    minas: { dia: '', feitas: [] },
+    minas: minas(),
   }
 }
 
@@ -60,21 +65,28 @@ function converter(g, blocos) {
       g[tipo] = central(blocos)
     }
     while (g.cofre > cabem(g)) g.depositos++
-  } else for (const tipo of ['luz', 'agua']) { g[tipo].base /= 4; g[tipo].sala = 1 }      // contava-se por blocos
-  return Object.assign(g, { v: 3, casas: 0, moradores: Math.round(blocos / 4) })
+  } else if (g.v === 2) for (const tipo of ['luz', 'agua']) { g[tipo].base /= 4; g[tipo].sala = 1 }      // contava-se por blocos
+  if (g.v < 3) Object.assign(g, { casas: 0, moradores: Math.round(blocos / 4) })
+  return Object.assign(g, { v: 4, minas: minas() })       // na versão 3 só havia 14 minérios por dia
 }
 
 /** O que estava guardado no browser, se ainda fizer sentido. Senão, uma economia nova. */
 export function carregar(g, inicio) {
   const numeros = g && [g.cofre, g.depositos, g.feliz, g.total, g.quando, g.luz?.nivel, g.agua?.nivel, g.esgoto?.nivel, g.esgoto?.conta, g.esgoto?.relogio]
   if (!g || !numeros.every(Number.isFinite) || !IMPOSTOS[g.impostos] || !Array.isArray(g.luz.ligadas) || !Array.isArray(g.agua.ligadas)
-    || !Array.isArray(g.esgoto.entupidos) || !Array.isArray(g.minas?.feitas)) return nova(inicio)
+    || !Array.isArray(g.esgoto.entupidos) || !g.minas) return nova(inicio)
   const maquinas = c => c.base > 0 && Array.isArray(c.graus) && c.ligadas.length === c.graus.length && c.graus.length >= FILA && c.graus.every(n => n >= 1)
   const velha = g.v === 1 ? g.luz.melhorias >= 0 && g.agua.melhorias >= 0 : g.v === 2 && maquinas(g.luz) && maquinas(g.agua)
   if (velha) return converter(g, inicio.blocos)
   const salas = [g.luz, g.agua].every(c => maquinas(c) && c.sala >= 1 && c.sala <= SALA_MAXIMA && c.graus.length <= c.sala * FILA)
-  return g.v === 3 && salas && g.casas >= 0 && g.moradores >= 0 ? g : nova(inicio)
+  if (!salas || !(g.casas >= 0) || !(g.moradores >= 0)) return nova(inicio)
+  if (g.v === 3) return converter(g, inicio.blocos)
+  const m = g.minas
+  return g.v === 4 && m.partidos && m.picareta >= 1 && m.mineiros >= 0 && m.andares >= 1 && m.andares <= ANDARES.length ? g : nova(inicio)
 }
+
+/** Tokens por minuto que os mineiros trazem. Trabalham sempre no andar mais fundo. */
+export const rendeMina = e => e.minas.mineiros * e.luz.base * FUNDO[e.minas.andares - 1]
 
 function passo(e, min, { blocos, hora, entrada }) {
   e.cofre += entrada
@@ -89,7 +101,7 @@ function passo(e, min, { blocos, hora, entrada }) {
     }
     gastos += despesa(e, tipo)
   }
-  const receita = e.moradores * IMPOSTOS[e.impostos].paga * e.feliz
+  const receita = e.moradores * IMPOSTOS[e.impostos].paga * e.feliz + rendeMina(e)
   // Sem dinheiro para tudo, os serviços ficam a meio gás.
   const paga = gastos ? limitar((e.cofre + receita * min) / (gastos * min)) : 1
   e.saldo = receita - gastos * paga
@@ -176,14 +188,31 @@ export function limpar(e, id) {
   return true
 }
 
-export function porMinar(e, dia) {
-  if (e.minas.dia !== dia) e.minas = { dia, feitas: [] }
-  return Array.from({ length: MINERIOS }, (_, i) => i).filter(i => !e.minas.feitas.includes(i))
+// ---------------------------------------------------------------- a mina
+
+const escala = e => e.luz.base                            // numa cidade maior, tudo vale e custa mais
+export const valor = (e, tipo) => Math.round(tipoDe(tipo).vale * escala(e))
+
+/** Os blocos já partidos hoje neste andar. À meia-noite a mina volta a encher. */
+export function partidos(e, dia, andar) {
+  if (e.minas.dia !== dia) Object.assign(e.minas, { dia, partidos: {} })
+  return e.minas.partidos[andar] ??= []
 }
 
-export function minar(e, dia, i) {
-  if (!porMinar(e, dia).includes(i)) return false
-  e.minas.feitas.push(i)
-  receber(e, MINERIO)
-  return true
+/** Parte um bloco e devolve quanto rendeu. `onde` diz a célula e o bloco. */
+export function partir(e, dia, andar, onde, tipo) {
+  const feitos = partidos(e, dia, andar)
+  if (andar >= e.minas.andares || feitos.includes(onde)) return 0
+  feitos.push(onde)
+  receber(e, valor(e, tipo))
+  return valor(e, tipo)
 }
+export const premioBicho = (e, andar) => Math.round(30 * (andar + 1) * escala(e))
+export function esmagar(e, andar) { receber(e, premioBicho(e, andar)); return premioBicho(e, andar) }
+
+export const precoPicareta = e => 3000 * escala(e) * 3 ** (e.minas.picareta - 1)
+export const precoMineiro = e => 4000 * escala(e) * 1.4 ** e.minas.mineiros
+export const precoAndar = e => 15_000 * escala(e) * 4 ** (e.minas.andares - 1)
+export const melhorarPicareta = e => e.minas.picareta < PICARETAS && pagar(e, precoPicareta(e)) && !!++e.minas.picareta
+export const contratar = e => e.minas.mineiros < MINEIROS && pagar(e, precoMineiro(e)) && !!++e.minas.mineiros
+export const escavar = e => e.minas.andares < ANDARES.length && pagar(e, precoAndar(e)) && !!++e.minas.andares

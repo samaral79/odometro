@@ -63,13 +63,24 @@ pay taxes, and it pays for three services:
   and off or upgrade. The city needs more light in the evening.
 - **Water station:** the same, with pumps. The city needs more water in the morning and at
   dinner time.
-- **Sewer:** choose **Ir para o underground**. Pipes get blocked over time, and you can
-  break the blockages yourself or leave them to the cleaning crew. There is also token ore
-  to mine, 14 blocks a day.
+- **Sewer:** pipes get blocked over time. Break the blockages yourself or leave them to the
+  cleaning crew.
 
 ![Inside the power station, with wood, iron and diamond turbines](docs/central.jpg)
 
-![The sewers under the city](docs/underground.jpg)
+### Underground
+
+Choose **Ir para o underground** to go below the city. Hold the mouse button on any block to
+break it. There is coal, iron, token ore, diamonds and chests to find, and new ore every
+day.
+
+![The caves under the city, with crystals, ore and a chest](docs/underground.jpg)
+
+- **Floors:** dig from the sewers down to the caves and then the lava. Deeper is richer, but
+  the rock is harder.
+- **Pickaxe:** upgrade it from wood to diamond to break blocks faster.
+- **Miners:** hire up to ten. They bring in tokens even while the page is closed.
+- **Creatures:** click them to squash them for a reward.
 
 Machines start at level 1, made of wood, and go through stone, iron, gold and diamond. Each
 level serves more people and costs more. At first they are enough for the day but not for

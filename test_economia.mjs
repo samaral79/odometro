@@ -42,7 +42,7 @@ test('se a cidade cresce, precisa de mais', () => {
 
 test('o jogo não mexe nos tokens a sério', () => {
   const e = forte()
-  ec.minar(e, 'd1', 1); ec.melhorar(e, 'luz', 0); ec.aumentarCofre(e)
+  ec.partir(e, 'd1', 0, 'x', 'diamante'); ec.esmagar(e, 0); ec.melhorar(e, 'luz', 0); ec.aumentarCofre(e)
   assert.equal(e.total, T)
 })
 
@@ -152,11 +152,14 @@ test('as cidades guardadas por versões antigas são convertidas', () => {
   const v1 = { ...resto, v: 1, cofre: 10e6, luz: { ligadas: Array(7).fill(true), melhorias: 0, auto: false, nivel: 1 }, agua: { ligadas: Array(5).fill(true), melhorias: 0, auto: true, nivel: 1 } }
   const a = ec.carregar(structuredClone(v1), inicio)
   assert.equal(a.cofre, 10e6 + 40e6)                      // tinha comprado uma turbina
-  assert.deepEqual([a.v, a.luz.graus, a.moradores], [3, [1, 1, 1], GENTE])
+  assert.deepEqual([a.v, a.luz.graus, a.moradores], [4, [1, 1, 1], GENTE])
   const v2 = { ...resto, v: 2, cofre: 5e6, luz: { base: 4000, ligadas: [true, true, false], graus: [2, 5, 1], auto: true, nivel: 1 }, agua: { base: 4000, ligadas: [true, true, true], graus: [1, 1, 1], auto: true, nivel: 1 } }
   const b = ec.carregar(structuredClone(v2), inicio)
-  assert.deepEqual([b.v, b.cofre, b.luz.graus, b.luz.base, b.luz.sala, b.casas], [3, 5e6, [2, 5, 1], 1000, 1, 0])
-  for (const e of [a, b]) assert.equal(ec.carregar(e, inicio), e)
+  assert.deepEqual([b.v, b.cofre, b.luz.graus, b.luz.base, b.luz.sala, b.casas], [4, 5e6, [2, 5, 1], 1000, 1, 0])
+  const v3 = { ...ec.nova(inicio), v: 3, casas: 7, moradores: 5500, minas: { dia: 'd', feitas: [1, 2] } }
+  const c = ec.carregar(structuredClone(v3), inicio)
+  assert.deepEqual([c.v, c.casas, c.moradores, c.minas], [4, 7, 5500, ec.nova(inicio).minas])
+  for (const e of [a, b, c]) assert.equal(ec.carregar(e, inicio), e)
 })
 
 test('o esgoto entope sem equipa, e limpa-se à mão', () => {
@@ -173,13 +176,30 @@ test('o esgoto entope sem equipa, e limpa-se à mão', () => {
   assert.ok(e.esgoto.entupidos.length <= 2 && e.feliz > .95)
 })
 
-test('cada minério só se apanha uma vez por dia', () => {
-  const e = ec.nova(inicio)
-  assert.ok(ec.minar(e, 'd1', 3))
-  assert.equal(ec.minar(e, 'd1', 3), false)
-  assert.equal(ec.minar(e, 'd1', 99), false)
-  assert.equal(ec.porMinar(e, 'd1').length, ec.MINERIOS - 1)
-  assert.equal(ec.porMinar(e, 'd2').length, ec.MINERIOS)
+test('cada bloco só rende uma vez por dia, e só nos andares abertos', () => {
+  const e = ec.nova(inicio), antes = e.cofre = 1e6
+  assert.equal(ec.partir(e, 'd1', 0, '0,0:111', 'ouro'), ec.valor(e, 'ouro'))
+  assert.equal(e.cofre, antes + ec.valor(e, 'ouro'))
+  assert.equal(ec.partir(e, 'd1', 0, '0,0:111', 'ouro'), 0)
+  assert.equal(ec.partir(e, 'd1', 1, '0,0:111', 'ouro'), 0)        // as grutas estão fechadas
+  assert.ok(ec.partir(e, 'd2', 0, '0,0:111', 'ouro') > 0)
+  assert.deepEqual(ec.partidos(e, 'd2', 0), ['0,0:111'])
+})
+
+test('mineiros, picareta e andares compram-se até ao limite', () => {
+  const e = forte()
+  correr(e, 3, { hora: 14 })
+  const sem = e.saldo
+  for (const [comprar, vezes] of [[ec.contratar, ec.MINEIROS], [ec.melhorarPicareta, ec.PICARETAS - 1], [ec.escavar, 2]]) {
+    for (let i = 0; i < vezes; i++) { e.cofre = 1e12; assert.ok(comprar(e)) }
+    assert.equal(comprar(e), false)
+    e.cofre = 0
+    assert.equal(comprar(e), false)
+  }
+  e.cofre = 4e7
+  correr(e, 3, { hora: 14 })
+  assert.ok(Math.abs(e.saldo - sem - ec.rendeMina(e)) < 2000, `${e.saldo} ${sem}`)
+  assert.equal(ec.carregar(structuredClone(e), inicio).minas.mineiros, ec.MINEIROS)
 })
 
 test('a página fechada dá quase o mesmo que a página aberta', () => {

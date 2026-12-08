@@ -170,7 +170,7 @@
   .niveis > div { display: grid; grid-template-columns: 1fr 1.5fr; gap: 5px 6px; }
   .niveis p { grid-column: 1 / -1; margin: 0; line-height: 1.2; }
   .niveis strong, .niveis small { display: block; }
-  .nota { display: block; margin-top: 10px; }
+  .nota { display: block; margin: 10px 0; }
   .chave, .compra { display: block; width: 100%; margin-top: 8px; }
   .chave[aria-checked=true]::after { content: ": ligado"; }
   .chave[aria-checked=false]::after { content: ": desligado"; }
@@ -178,7 +178,7 @@
   #tudo { flex: 1.6 !important; white-space: nowrap; }
   #reserva { height: 14px; margin: 12px 0 6px; border-radius: 4px; background: linear-gradient(#ffc448 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
   #data { position: absolute; left: 28px; top: 22px; margin: 0; padding: 8px 14px; border-radius: 8px; background: rgb(10 18 24 / .62); font-size: 20px; font-weight: 700; pointer-events: none; }
-  #etiqueta { z-index: 1; }
+  #etiqueta { z-index: 3; }
 
   .outra-aba { overflow: hidden !important; }
   .outra-aba #abas { background: rgb(10 18 24 / .9); }
@@ -348,9 +348,17 @@
         <button class="chave" role="switch" aria-checked="true" id="auto-agua">Automático</button>
       </div>
       <div data-lugar="underground" hidden>
+        <small class="nota">Carrega num bloco, sem largar, para o partir. Todos os dias há minério novo.</small>
+        <div class="maquinas" id="andares" role="group" aria-label="Andar"><button value="0"></button><button value="1"></button><button value="2"></button></div>
+        <button class="compra" id="escavar"></button>
+        <dl><dt>Picareta</dt><dd id="picareta"></dd></dl>
+        <button class="compra" id="melhor-picareta"></button>
+        <dl><dt>Mineiros</dt><dd id="mineiros"></dd></dl>
+        <button class="compra" id="contratar"></button>
+        <h3>Esgoto</h3>
         <div class="nivel" id="corre"></div>
         <small id="estado-esgoto"></small>
-        <dl><dt>Entupimentos</dt><dd id="entupidos"></dd><dt>Minérios por apanhar hoje</dt><dd id="minerios"></dd></dl>
+        <dl><dt>Entupimentos</dt><dd id="entupidos"></dd></dl>
         <button class="chave" role="switch" aria-checked="true" id="auto-esgoto">Equipa de limpeza</button>
         <button class="compra" id="limpar">Limpar um entupimento</button>
         <small class="nota">O que apanhas aqui vai só para o cofre da cidade. Não conta na viagem nem nos projetos.</small>

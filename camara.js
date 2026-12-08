@@ -3,6 +3,7 @@
 import { Central, material } from './central.js'
 import { Cidade } from './cidade.js'
 import * as ec from './economia.js'
+import { ANDARES, TIPOS, golpes } from './minas.js'
 import { Subsolo } from './subsolo.js'
 
 const NOMES = { luz: ['Turbina', 'turbina', 'turbinas'], agua: ['Bomba', 'bomba', 'bombas'] }
@@ -16,7 +17,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   const lugar = () => cenas[location.hash.split('/')[1]] ? location.hash.split('/')[1] : 'cidade'
   const cena = () => cenas[lugar()]
   const hoje = () => new Date().toLocaleDateString('sv')
-  let dados = null, e = null, guardado = 0
+  let dados = null, e = null, guardado = 0, andar = 0
 
   // ------------------------------------------------ economia
 
@@ -30,7 +31,8 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     cidade.razoes = ec.queixas(e)
     cidade.letreiro = `${numero(Math.floor(e.cofre / 1e5) / 10, 1)} M`
     for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, graus: e[t].graus, sala: e[t].sala, nova: ec.haLugar(e, t) ? { texto: milhoes(ec.precoMaquina(e, t)), pode: e.cofre >= ec.precoMaquina(e, t) } : null, pode: e[t].graus.map((_, i) => e.cofre >= ec.precoNivel(e, t, i)), nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
-    cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, minerios: ec.porMinar(e, hoje()), dia: hoje(), nivel: e.esgoto.nivel })
+    andar = Math.min(andar, e.minas.andares - 1)
+    cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, partidos: ec.partidos(e, hoje(), andar), dia: hoje(), nivel: e.esgoto.nivel, andar, mineiros: e.minas.mineiros })
     if (agora - guardado > 5000) salvar()
   }
   /** Qualquer coisa que se faça à cidade passa por aqui. */
@@ -148,10 +150,23 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   }
 
   function mostrarEsgoto() {
-    const n = e.esgoto.entupidos.length
+    const n = e.esgoto.entupidos.length, m = e.minas
+    for (const b of $('andares').children) {
+      const i = +b.value, fechado = i >= m.andares
+      b.textContent = fechado ? `${ANDARES[i].nome} (fechado)` : ANDARES[i].nome
+      b.disabled = fechado
+      b.setAttribute('aria-pressed', String(i === andar))
+    }
+    /** Um botão de compra: o que faz, quanto custa, e o que diz quando já não há mais. */
+    const compra = (id, diz, custa, acabou) => { texto(id, acabou || `${diz} (${milhoes(custa)})`); $(id).disabled = !!acabou || e.cofre < custa }
+    $('escavar').hidden = m.andares >= ANDARES.length
+    if (m.andares < ANDARES.length) compra('escavar', `Escavar até ${['', 'às grutas', 'à lava'][m.andares]}`, ec.precoAndar(e))
+    texto('picareta', `De ${material(m.picareta).nome}`)
+    compra('melhor-picareta', 'Melhorar a picareta', ec.precoPicareta(e), m.picareta >= ec.PICARETAS && 'A picareta já é de diamante')
+    texto('mineiros', m.mineiros ? `${m.mineiros}, trazem ${mil(ec.rendeMina(e))} por minuto` : 'Nenhum')
+    compra('contratar', 'Contratar mineiro', ec.precoMineiro(e), m.mineiros >= ec.MINEIROS && 'Já tens os mineiros todos')
     barra('corre', e.esgoto.nivel)
     texto('entupidos', n ? numero(n) : 'Nenhum')
-    texto('minerios', numero(ec.porMinar(e, hoje()).length))
     texto('estado-esgoto', n > 7 ? 'Está a sair para a rua' : n > 2 ? 'Corre mal' : 'Corre bem')
     interruptor($('auto-esgoto'), e.esgoto.auto)
     $('limpar').disabled = !n
@@ -167,8 +182,30 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   $('mais-casa').addEventListener('click', () => fazer(ec.construirCasa))
   $('mais-cofre').addEventListener('click', () => fazer(ec.aumentarCofre))
   $('impostos').addEventListener('click', ev => { if (ev.target.value) fazer(x => { x.impostos = +ev.target.value }) })
-  const bater = o => { if (cenas.underground.bater(o)) fazer(x => o.tipo === 'lodo' ? ec.limpar(x, o.id) : ec.minar(x, hoje(), o.i)) }
-  $('limpar').addEventListener('click', () => { const o = cenas.underground.alvos.find(a => a.tipo === 'lodo'); if (o) { o.golpes = 9; bater(o) } })
+  for (const [id, acao] of [['escavar', ec.escavar], ['melhor-picareta', ec.melhorarPicareta], ['contratar', ec.contratar]]) $(id).addEventListener('click', () => {
+    if (fazer(acao) && id === 'escavar') descer(e.minas.andares - 1)
+  })
+  $('andares').addEventListener('click', ev => { if (ev.target.value) descer(+ev.target.value) })
+  function descer(i) {
+    if (i === andar) return
+    const desce = i > andar
+    andar = i
+    contas()
+    mostrar()
+    if (!quieto) terreno.animate([{ opacity: 0, transform: `translateY(${desce ? 14 : -14}%)` }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.3,1)' })
+  }
+
+  const aguenta = o => o.especie === 'bloco' ? golpes(o.tipo, andar, e.minas.picareta) : Math.max(1, Math.ceil((o.especie === 'lodo' ? 3 : 3 + 2 * andar) / e.minas.picareta))
+  const rende = o => o.especie === 'bloco' ? ec.valor(e, o.tipo) : o.especie === 'lodo' ? ec.ACHADO : ec.premioBicho(e, andar)
+  /** Um golpe no que estiver em (x, y). Quando se parte, o que rende vai para o cofre. */
+  function picar(x, y) {
+    const o = e && cenas.underground.procurar(x, y)?.o
+    if (!o || !cenas.underground.bater(o, aguenta(o))) return
+    cenas.underground.ganhar(`+${rende(o) < 1e3 ? numero(rende(o)) : mil(rende(o))}`, o)
+    fazer(c => o.especie === 'bloco' ? ec.partir(c, hoje(), andar, o.id, o.tipo) : o.especie === 'lodo' ? ec.limpar(c, o.id) : ec.esmagar(c, andar))
+    apontar({ offsetX: x, offsetY: y })
+  }
+  $('limpar').addEventListener('click', () => fazer(c => ec.limpar(c, c.esgoto.entupidos[0])))
   $('crescer').addEventListener('click', () => cidade.crescer())
   $('perto').addEventListener('click', () => cena().aproximar(1.4))
   $('longe').addEventListener('click', () => cena().aproximar(1 / 1.4))
@@ -178,7 +215,10 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
 
   function descrever({ o, melhorar, comprar }) {
     const onde = lugar()
-    if (onde === 'underground') return o.tipo === 'lodo' ? ['Entupimento', 'Clica 3 vezes para o partir'] : ['Minério de tokens', `Clica 3 vezes e ganhas ${mil(ec.MINERIO)}`]
+    if (onde === 'underground') {
+      const nome = o.especie === 'lodo' ? 'Entupimento' : o.especie === 'bicho' ? ['Lodo vivo', 'Bicho das grutas', 'Cubo de magma'][andar] : TIPOS[o.tipo]?.nome, n = aguenta(o)
+      return nome && [nome, `Vale ${mil(rende(o))}, ${n === 1 ? '1 golpe' : `${n} golpes`}`]
+    }
     if (comprar) return [`Comprar ${NOMES[onde][1]}`, `Custa ${milhoes(ec.precoMaquina(e, onde))}${e.cofre < ec.precoMaquina(e, onde) ? ' e ainda não tens' : ''}`]
     if (melhorar) {
       const grau = e[onde].graus[o] + 1, p = ec.precoNivel(e, onde, o)
@@ -193,10 +233,12 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   }
   function apontar(ev) {
     const p = ev && e && cena().procurar(ev.offsetX, ev.offsetY)
-    etiqueta.hidden = !p
-    terreno.style.cursor = p && typeof p.o !== 'object' && p.o !== 'cofre' || p?.o.tipo ? 'pointer' : ''
-    if (!p) return
-    const [nome, resto] = descrever(p)
+    if (lugar() === 'underground') { cenas.underground.mira = p?.o ?? null; cenas.underground.mudou = true }
+    const diz = p && descrever(p)
+    etiqueta.hidden = !diz
+    terreno.style.cursor = p && typeof p.o !== 'object' && p.o !== 'cofre' || p?.o.especie ? 'pointer' : ''
+    if (!diz) return
+    const [nome, resto] = diz
     etiqueta.replaceChildren(elemento('strong', nome), resto)
     const meia = etiqueta.offsetWidth / 2 + 8
     etiqueta.style.left = `${Math.min(innerWidth - meia, Math.max(meia, p.x))}px`
@@ -205,19 +247,19 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   function clicar(ev) {
     const p = e && cena().procurar(ev.offsetX, ev.offsetY), onde = lugar()
     if (!p) return
-    if (onde === 'underground') bater(p.o)
-    else if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
+    if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
     else if (p.o === 'luz' || p.o === 'agua') location.hash = `cidade/${p.o}`
     apontar(ev)
   }
 
   const dedos = new Map()                                 // um dedo arrasta, dois aproximam
-  let andou = 0
+  let andou = 0, pica = null                              // `pica`: o rato está carregado num bloco do underground
   terreno.addEventListener('pointerdown', ev => {
     try { terreno.setPointerCapture(ev.pointerId) } catch {}
     if (!dedos.size) andou = 0
     dedos.set(ev.pointerId, [ev.offsetX, ev.offsetY])
     if (dedos.size > 1) andou = 99
+    pica = lugar() === 'underground' && dedos.size === 1 ? { x: ev.offsetX, y: ev.offsetY, quando: performance.now() + 160, deu: false } : null
   })
   terreno.addEventListener('pointermove', ev => {
     const antes = dedos.get(ev.pointerId)
@@ -225,6 +267,8 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     const agora = [ev.offsetX, ev.offsetY], outro = [...dedos].find(([id]) => id !== ev.pointerId)?.[1]
     andou += Math.hypot(agora[0] - antes[0], agora[1] - antes[1])
     if (andou < 5) return                                 // a mão treme: ainda é um clique
+    if (pica?.deu) { Object.assign(pica, { x: agora[0], y: agora[1] }); dedos.set(ev.pointerId, agora); return apontar(ev) }      // já está a picar: segue o rato
+    pica = null
     if (outro) {
       const longe = p => Math.max(20, Math.hypot(p[0] - outro[0], p[1] - outro[1]))
       cena().aproximar(longe(agora) / longe(antes), (agora[0] + outro[0]) / 2, (agora[1] + outro[1]) / 2)
@@ -232,8 +276,12 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     dedos.set(ev.pointerId, agora)
     apontar(null)
   })
-  terreno.addEventListener('pointerup', ev => { if (dedos.delete(ev.pointerId) && andou < 5) clicar(ev) })
-  terreno.addEventListener('pointercancel', ev => dedos.delete(ev.pointerId))
+  terreno.addEventListener('pointerup', ev => {
+    const era = dedos.delete(ev.pointerId), p = pica
+    pica = null
+    if (p) { if (!p.deu) picar(ev.offsetX, ev.offsetY) } else if (era && andou < 5 && lugar() !== 'underground') clicar(ev)
+  })
+  terreno.addEventListener('pointercancel', ev => { dedos.delete(ev.pointerId); pica = null })
   terreno.addEventListener('pointerleave', () => apontar(null))
   terreno.addEventListener('wheel', ev => {
     ev.preventDefault()
@@ -274,6 +322,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       if (!e) return
       if (agora - contado > (cidade.dia ? 60 : 500)) { contado = agora; contas(); mostrar() }
       const c = cena()
+      if (pica && performance.now() > pica.quando) { pica.deu = true; pica.quando = performance.now() + 170; picar(pica.x, pica.y) }
       if (!quieto) c.andar(dt)
       if (quieto && !c.mudou && agora - pintado < 500) return
       c.desenhar()
