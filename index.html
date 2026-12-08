@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conta-quilómetros de tokens</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23f3ecd6'/><path d='M16 18 25 8' stroke='%23d8391a' stroke-width='3' stroke-linecap='round'/><circle cx='16' cy='18' r='3.5' fill='%231b2021'/></svg>">
+<style>
+  :root {
+    --noite: 1;
+    --pele: #6b2320;
+    --pele-clara: #8c3630;
+    --pele-escura: #3a1110;
+    --linha: #e3c9a0;
+    --tinta: #1b2021;
+    --ponteiro: #d8391a;
+    --ecra: #1c2a22;
+    --ecra-letra: #cfe8b4;
+    --ecra-suave: #9dbb8c;
+    --letra: "Nimbus Sans Narrow", "Liberation Sans Narrow", "Arial Narrow", "Roboto Condensed", sans-serif;
+    --d: min(53vh, 28.5vw, 600px);
+    --s: calc(var(--d) * .6);
+  }
+  * { box-sizing: border-box; }
+  html { background: #0c1518; overflow-x: clip; }
+  body { margin: 0; display: flow-root; height: 100vh; overflow: hidden; position: relative; font: 17px/1.3 var(--letra); color: #f3ecd6; }
+  #cena, #fundo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  #farois {
+    position: absolute; inset: var(--horizonte, 50%) 0 0; pointer-events: none; opacity: var(--noite);
+    background: radial-gradient(52% 46% at var(--volante, 50%) 22%, rgb(255 232 188 / .2), rgb(255 226 176 / .07) 55%, transparent);
+  }
+  #cena:focus-visible { outline: 3px solid #ffd27a; outline-offset: -6px; }
+  .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [hidden] { display: none !important; }
+
+  #etiqueta {
+    position: absolute; translate: -50% -100%; padding: 7px 12px 8px; border-radius: 6px; pointer-events: none;
+    background: #f3ecd6; color: var(--tinta); text-align: center; white-space: nowrap; box-shadow: 0 4px 14px rgb(0 0 0 / .35);
+  }
+  #etiqueta strong { display: block; font-size: 22px; line-height: 1.1; }
+
+  /* O tablier: pele, costura e a pala por cima dos mostradores. */
+  #tablier { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--d) * .84); }
+  .pele, .pala {
+    background-color: var(--pele);
+    background-image:
+      linear-gradient(rgb(0 0 0 / calc(var(--noite) * .42)), rgb(0 0 0 / calc(var(--noite) * .42))),
+      var(--grao, none),
+      linear-gradient(var(--pele-clara), var(--pele) 22%, var(--pele-escura));
+    will-change: transform;   /* numa camada à parte, para não se repintar com os ponteiros */
+  }
+  .pele { position: absolute; inset: 0; border-radius: 50% 50% 0 0 / 26px 26px 0 0; box-shadow: inset 0 2px 0 rgb(255 220 190 / .28), 0 -10px 30px rgb(0 0 0 / .4); }
+  .pele::after { content: ""; position: absolute; inset: 13px 0 auto; height: 60px; border-top: 2px dashed var(--linha); border-radius: 50% 50% 0 0 / 26px 26px 0 0; opacity: calc(.8 - var(--noite) * .3); }
+  .conjunto { position: relative; height: 100%; display: flex; justify-content: center; align-items: flex-end; gap: calc(var(--d) * .075); padding: 0 20px calc(var(--d) * .035); }
+  .copo { position: relative; flex: none; width: var(--s); }
+  .copo svg { position: relative; display: block; will-change: transform; width: 100%; height: auto; border-radius: 50%; box-shadow: 0 6px 14px rgb(0 0 0 / .5), 0 0 calc(var(--noite) * 46px) rgb(255 205 120 / calc(var(--noite) * .26)); }
+  .copo.grande { width: var(--d); margin: 0 calc(var(--d) * -.015); }
+  .pala { position: absolute; inset: calc(var(--d) * -.045); bottom: 30%; border-radius: 50% 50% 0 0 / 76% 76% 0 0; box-shadow: inset 0 3px 0 rgb(255 220 190 / .3), 0 -8px 26px rgb(0 0 0 / .42); clip-path: inset(-40px -40px 12% -40px); }
+
+  .face { fill: color-mix(in srgb, #f5f0df, #f8d993 calc(var(--noite) * 62%)); }
+  .copo text { font-family: var(--letra); text-anchor: middle; }
+  .escala { font-weight: 700; fill: var(--tinta); dominant-baseline: central; }
+  .marca { font-weight: 700; fill: var(--tinta); }
+  .legenda { fill: #4b4a3d; }
+  .fita text { font-weight: 700; dominant-baseline: central; }
+
+  /* O volante é só o aro, à volta do mostrador grande, para não tapar os números. */
+  .copo #volante { position: absolute; inset: -8.5%; width: 117%; max-width: none; pointer-events: none; box-shadow: none; filter: drop-shadow(0 5px 5px rgb(0 0 0 / .5)); }
+
+  #mundo { position: absolute; inset: 0; overflow: hidden; }
+  #jogo { position: absolute; left: 28px; top: 22px; padding: 12px 18px 14px; border-radius: 8px; background: rgb(10 18 24 / .62); pointer-events: none; }
+  #jogo p { margin: 0; font-size: 20px; }
+  #jogo strong { font-size: 52px; line-height: 1; display: inline-block; min-width: 1.6em; text-align: right; font-variant-numeric: tabular-nums; }
+  #jogo dl { margin-top: 6px; font-size: 18px; }
+  #jogo dt { color: #d9dccf; }
+  #dica { position: absolute; left: 28px; top: 22px; margin: 0; padding: 8px 14px; border-radius: 8px; background: rgb(10 18 24 / .55); pointer-events: none; animation: sair 1s 14s forwards; }
+  .a-conduzir #dica { display: none; }
+  .a-conduzir #cena { touch-action: none; }
+  @keyframes sair { to { opacity: 0; visibility: hidden; } }
+  @media (pointer: coarse) { #dica { display: none; } }
+
+  #zerar {
+    position: absolute; left: 50%; bottom: -2.5%; translate: -50% 0; width: 10.5%; min-width: 44px; aspect-ratio: 1;
+    border: 0; border-radius: 50%; cursor: pointer; padding: 0;
+    background: repeating-conic-gradient(#0c0f10 0 6deg, #3a4446 6deg 12deg); box-shadow: 0 4px 7px rgb(0 0 0 / .6);
+  }
+  #zerar::after { content: ""; position: absolute; inset: 15%; border-radius: 50%; background: linear-gradient(#566163, #171c1d); }
+  #zerar:active { scale: .92; box-shadow: 0 1px 2px rgb(0 0 0 / .6); }
+  button:focus-visible { outline: 3px solid #ffd27a; outline-offset: 3px; }
+
+  /* A consola, ao lado do volante. */
+  .consola { flex: none; width: calc(var(--d) * .66); min-width: 270px; max-width: 350px; align-self: flex-end; }
+  .ecra { padding: 14px 16px; border-radius: 8px; background: var(--ecra); color: var(--ecra-letra); border: 3px solid #0d1110; box-shadow: 0 0 0 2px #a9a698, inset 0 2px 14px rgb(0 0 0 / .6), 0 6px 14px rgb(0 0 0 / .45); }
+  .rota { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  #destino { font-size: 25px; font-weight: 700; line-height: 1.1; }
+  #troco { height: 7px; margin: 9px 0 5px; border-radius: 4px; background: linear-gradient(var(--ecra-letra) 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
+  .ecra small { font-size: 15px; color: var(--ecra-suave); }
+  dl { margin: 9px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font-size: 16px; }
+  dt { color: var(--ecra-suave); }
+  dd { margin: 0; text-align: right; font-weight: 700; }
+  .teclas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .teclas button {
+    flex: 1; min-height: 40px; padding: 6px 10px; font: 700 15px/1.1 var(--letra); color: #f3ecd6; cursor: pointer;
+    border: 0; border-radius: 6px; background: linear-gradient(#3d4547, #1d2223); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 3px 5px rgb(0 0 0 / .5);
+  }
+  .teclas button:active, .teclas button[aria-pressed=true] { background: linear-gradient(#171b1c, #2a3032); box-shadow: inset 0 2px 5px rgb(0 0 0 / .7); color: #ffcf7d; }
+  #aviso { margin: 0 0 10px; padding: 10px 14px; border-radius: 6px; background: #f3ecd6; color: var(--tinta); }
+
+  /* Sem largura para tudo ao lado: a estrada fica em cima e o tablier desce com a página. */
+  @media (max-width: 1020px), (max-height: 540px) {
+    :root { --d: min(88vw, 480px); --s: calc(var(--d) * .48); }
+    body { height: auto; min-height: 100vh; overflow: visible; overflow-x: clip; }
+    #mundo { height: 66vh; min-height: 380px; inset: 0 0 auto; }
+    #jogo, #dica { left: 12px; top: 12px; }
+    #farois { bottom: auto; height: 30vh; }
+    #tablier { position: relative; height: auto; margin-top: max(42vh, 250px); padding-top: 1px; }
+    .conjunto { display: grid; grid-template-columns: auto auto; justify-content: center; justify-items: center; height: auto; gap: 34px 4%; padding: 0 16px 36px; margin-top: calc(var(--d) * -.12); }
+    .copo.grande { grid-column: 1 / -1; order: -1; margin: 0; }
+    .consola { grid-column: 1 / -1; width: 100%; max-width: 480px; }
+  }
+</style>
+</head>
+<body>
+<h1 class="so-leitor">Conta-quilómetros de tokens do Claude Code</h1>
+<p class="so-leitor" id="resumo"></p>
+<div id="mundo">
+<canvas id="fundo" aria-hidden="true"></canvas>
+<canvas id="cena" tabindex="0" role="img" aria-label="Uma estrada com uma cidade ao fundo. Cada prédio é um dia e a altura é o que gastaste. Usa Shift e as setas para os percorrer."></canvas>
+<div id="farois"></div>
+</div>
+<div id="jogo" hidden>
+  <p><strong id="kmh">0</strong> km/h</p>
+  <small id="parado" hidden>O Claude está parado</small>
+  <dl><dt>Ultrapassados</dt><dd id="ultrapassados">0</dd><dt>Recorde</dt><dd id="melhor">0</dd><dt>Batidas</dt><dd id="batidas">0</dd></dl>
+</div>
+<p id="dica">Setas ◀ ▶ ou A e D para conduzires</p>
+<div id="etiqueta" hidden></div>
+
+<main id="tablier">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="aro" x1="0" y1="0" x2=".25" y2="1">
+        <stop offset="0" stop-color="#fdfdfa"/><stop offset=".28" stop-color="#b9bdba"/><stop offset=".5" stop-color="#5e6564"/>
+        <stop offset=".62" stop-color="#8d9492"/><stop offset=".82" stop-color="#e9ebe6"/><stop offset="1" stop-color="#777e7c"/>
+      </linearGradient>
+      <linearGradient id="aro-dentro" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15191a"/><stop offset="1" stop-color="#a7aca8"/></linearGradient>
+      <radialGradient id="sombra-face" cx=".5" cy=".54" r=".52"><stop offset=".72" stop-color="#3a2a10" stop-opacity="0"/><stop offset="1" stop-color="#3a2a10" stop-opacity=".42"/></radialGradient>
+      <linearGradient id="madeira" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b5713a"/><stop offset=".3" stop-color="#6f3a1a"/><stop offset=".55" stop-color="#a5622f"/><stop offset=".8" stop-color="#5b2d13"/><stop offset="1" stop-color="#93552a"/></linearGradient>
+      <radialGradient id="cubo" cx=".4" cy=".32" r=".75"><stop offset="0" stop-color="#6d7677"/><stop offset=".5" stop-color="#23292a"/><stop offset="1" stop-color="#0a0c0d"/></radialGradient>
+      <linearGradient id="vidro" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="curva" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-opacity=".62"/><stop offset=".3" stop-opacity="0"/><stop offset=".7" stop-opacity="0"/><stop offset="1" stop-opacity=".62"/>
+      </linearGradient>
+    </defs>
+  </svg>
+  <div class="pele"></div>
+  <div class="conjunto">
+    <div class="copo"><svg id="escrita" viewBox="0 0 360 360" aria-hidden="true"></svg></div>
+    <div class="copo grande">
+      <div class="pala"></div>
+      <svg id="velocidade" viewBox="0 0 600 600" aria-hidden="true"></svg>
+      <svg id="volante" viewBox="-300 -300 600 600" aria-hidden="true">
+        <circle r="281" fill="none" stroke="#1d0d06" stroke-width="31"/>
+        <circle r="281" fill="none" stroke="url(#madeira)" stroke-width="27"/>
+        <circle r="287" fill="none" stroke="#f2c48d" stroke-opacity=".35" stroke-width="4"/>
+        <g fill="url(#aro)"><path d="M-12-298h24v34h-24z"/><path d="M-298-9h34v18h-34zM264-9h34v18h-34z"/></g>
+      </svg>
+      <button id="zerar" aria-label="Pôr o parcial a zeros" title="Pôr o parcial a zeros"></button>
+    </div>
+    <div class="copo"><svg id="deposito" viewBox="0 0 360 360" aria-hidden="true"></svg></div>
+    <section class="consola" aria-label="Computador de bordo">
+      <p id="aviso" role="status" hidden>O contador está desligado. Para o ligar: systemctl --user start odometro</p>
+      <div class="ecra">
+        <div class="rota"><span id="destino">A ligar</span><span id="faltam"></span></div>
+        <div id="troco"></div>
+        <small id="passaste"></small>
+        <dl>
+          <dt>Feitos</dt><dd id="feitos"></dd>
+          <dt>Ritmo dos tokens</dt><dd id="rapidez"></dd>
+          <dt>Modelo favorito</dt><dd id="modelo"></dd>
+          <dt>Sessões</dt><dd id="sessoes"></dd>
+          <dt>Dias seguidos</dt><dd id="seguidos"></dd>
+          <dt>Dia recorde</dt><dd id="recorde"></dd>
+        </dl>
+        <small>1 milhão de tokens = 1 km, desde Lisboa</small>
+      </div>
+      <div class="teclas">
+        <button id="piloto" aria-pressed="true">Piloto automático</button>
+        <button id="som" aria-pressed="false">Som do motor</button>
+        <button id="voltar" hidden>Parcial de hoje</button>
+      </div>
+    </section>
+  </div>
+</main>
+<script type="module" src="painel.js"></script>
+</body>
+</html>

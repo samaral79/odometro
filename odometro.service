@@ -1,0 +1,10 @@
+[Unit]
+Description=Conta-quilómetros de tokens do Claude Code (http://localhost:7777)
+
+[Service]
+ExecStart=/usr/bin/python3 %h/Projects/odometro/odometro.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
