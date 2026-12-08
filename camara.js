@@ -1,6 +1,6 @@
 // A câmara municipal: liga a cidade, as centrais e o underground aos botões e guarda a economia no browser.
 
-import { Central } from './central.js'
+import { Central, material } from './central.js'
 import { Cidade } from './cidade.js'
 import * as ec from './economia.js'
 import { Subsolo } from './subsolo.js'
@@ -29,7 +29,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     cidade.economia = e
     cidade.razoes = ec.queixas(e)
     cidade.letreiro = `${numero(Math.floor(e.cofre / 1e5) / 10, 1)} M`
-    for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
+    for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, graus: e[t].graus, pode: e[t].graus.map((_, i) => e.cofre >= ec.precoNivel(e, t, i)), nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
     cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, minerios: ec.porMinar(e, hoje()), dia: hoje(), nivel: e.esgoto.nivel })
     if (agora - guardado > 5000) salvar()
   }
@@ -42,7 +42,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     mostrar()
     return r
   }
-  addEventListener('storage', ev => { if (ev.key === 'cidade' && ev.newValue) e = null })      // outra janela mexeu
+  addEventListener('storage', ev => { if (ev.key === 'cidade' && ev.newValue) { e = null; contas(); mostrar() } })      // outra janela mexeu
   addEventListener('pagehide', salvar)
 
   // ------------------------------------------------ painel
@@ -75,33 +75,54 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     texto('blocos', numero(cidade.postos))
     texto('habitantes', numero(ec.pessoas(cidade.blocos)))
     for (const b of $('impostos').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.value === e.impostos))
-    const p = ec.preco(e, 'deposito')
+    const porDia = crescimento()
+    texto('cresce', porDia ? `${numero(porDia)} por dia` : 'Ainda não se sabe')
+    const aviso = ['luz', 'agua'].map(t => [t, ec.chegaPara(e, t, cidade.blocos, porDia)]).sort((a, b) => a[1] - b[1])[0]
+    const que = aviso[0] === 'luz' ? 'luz' : 'água', faltam = ['luz', 'agua'].every(t => ec.maximo(e, t) < cidade.blocos)
+    texto('previsao', faltam ? 'A luz e a água não chegam nas horas de ponta. Melhora as centrais.' : aviso[1] === 0 ? `A ${que} não chega nas horas de ponta. Melhora a central.` : aviso[1] < 60 ? `A ${que} chega para mais ${aviso[1] < 2 ? '1 dia' : `${Math.floor(aviso[1])} dias`} de crescimento.` : 'A luz e a água chegam para muito tempo.')
+    const p = ec.precoCofre(e)
     texto('mais-cofre', `Aumentar o cofre (${milhoes(p)})`)
     $('mais-cofre').disabled = e.cofre < p
     $('data').hidden = !cidade.dia
     if (cidade.dia) texto('data', diaPorExtenso(cidade.dia))
   }
 
+  /** Blocos novos por dia, pela média dos últimos 7 dias completos. */
+  function crescimento() {
+    const antes = dados.dias.filter(([d]) => d < dados.dia)
+    if (!antes.length) return 0
+    const desde = new Date(dados.dia + 'T12:00Z')
+    desde.setUTCDate(desde.getUTCDate() - 7)
+    const inicio = [desde.toISOString().slice(0, 10), antes[0][0]].sort()[1]
+    const dias = Math.round((Date.parse(dados.dia) - Date.parse(inicio)) / 864e5)
+    return Math.round(antes.filter(([d]) => d >= inicio).reduce((s, [, n]) => s + n, 0) / 250e3 / dias)
+  }
+
   function mostrarCentral(t) {
     const agora = new Date(), precisa = ec.procura(t, agora.getHours() + agora.getMinutes() / 60, cidade.blocos), c = e[t], nome = NOMES[t], lista = $(`maquinas-${t}`)
-    while (lista.children.length < c.ligadas.length) {
-      const b = elemento('button', lista.children.length + 1), i = lista.children.length
-      b.setAttribute('role', 'switch')
-      b.setAttribute('aria-label', `${nome[0]} ${i + 1}`)
-      b.addEventListener('click', () => fazer(x => ec.alternar(x, t, i)))
-      lista.append(b)
-    }
-    c.ligadas.forEach((l, i) => interruptor(lista.children[i], l))
+    const todas = ec.maximo(e, t), ha = ec.capacidade(e, t)
+    c.graus.forEach((grau, i) => {
+      const [, liga, sobe] = lista.children[i].children, p = ec.precoNivel(e, t, i)
+      const titulo = `${nome[0]} ${i + 1}, nível ${grau}`, resto = `De ${material(grau).nome}, serve ${numero(ec.forca(e, t, i))} blocos`
+      if (lista.children[i].dataset.texto !== titulo + resto) {
+        lista.children[i].dataset.texto = titulo + resto
+        lista.children[i].children[0].replaceChildren(elemento('strong', titulo), elemento('small', resto))
+      }
+      interruptor(liga, c.ligadas[i])
+      liga.textContent = c.ligadas[i] ? 'Ligada' : 'Desligada'
+      const custo = `Melhorar (${milhoes(p)})`
+      if (sobe.textContent !== custo) sobe.textContent = custo
+      sobe.disabled = e.cofre < p
+    })
     interruptor($(`auto-${t}`), c.auto)
-    texto(`produz-${t}`, `${numero(ec.capacidade(e, t))} blocos`)
+    texto(`produz-${t}`, `${numero(ha)} de ${numero(todas)}`)
     texto(`precisa-${t}`, `${numero(precisa)} blocos`)
+    texto(`ponta-${t}`, `${numero(cidade.blocos)} blocos`)
     texto(`gasta-${t}`, `${mil(ec.despesa(e, t))} por minuto`)
-    const serve = ec.capacidade(e, t) / Math.max(1, precisa)
-    barra(`serve-${t}`, Math.min(1, serve))
-    texto(`estado-${t}`, !e.cofre ? 'Não há tokens para pagar' : serve >= 1 ? ec.ligadas(e, t) - 1 >= precisa / ec.forca(e, t) ? 'Chega para todos, e há máquinas a mais' : 'Chega para todos' : c.ligadas.every(Boolean) ? `Não chega: faz falta mais uma ${nome[1]}` : `Não chega: liga mais ${nome[2]}`)
-    const p = ec.preco(e, t), b = $(`comprar-${t}`)
-    texto(b.id, `${c.ligadas.length < ec.MAQUINAS ? `Comprar ${nome[1]}` : `Melhorar as ${nome[2]}`} (${milhoes(p)})`)
-    b.disabled = e.cofre < p
+    barra(`serve-${t}`, Math.min(1, ha / Math.max(1, precisa)))
+    texto(`estado-${t}`, !e.cofre ? 'Não há tokens para pagar'
+      : ha < precisa ? c.ligadas.every(Boolean) ? `Não chega: melhora uma ${nome[1]}` : `Não chega: liga mais ${nome[2]}`
+      : todas < cidade.blocos ? `Agora chega, mas ${t === 'luz' ? 'à noite' : 'de manhã e ao jantar'} vão faltar ${numero(cidade.blocos - todas)}` : 'Chega para todos, mesmo nas horas de ponta')
   }
 
   function mostrarEsgoto() {
@@ -118,10 +139,18 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
 
   for (const t of ['luz', 'agua']) {
     $(`auto-${t}`).addEventListener('click', () => fazer(x => { x[t].auto = !x[t].auto }))
-    $(`comprar-${t}`).addEventListener('click', () => fazer(x => ec.comprar(x, t)))
+    for (let i = 0; i < ec.MAQUINAS; i++) {
+      const li = elemento('div'), liga = elemento('button'), sobe = elemento('button')
+      liga.setAttribute('role', 'switch')
+      liga.setAttribute('aria-label', `${NOMES[t][0]} ${i + 1}`)
+      liga.addEventListener('click', () => fazer(x => ec.alternar(x, t, i)))
+      sobe.addEventListener('click', () => fazer(x => ec.melhorar(x, t, i)))
+      li.append(elemento('p'), liga, sobe)
+      $(`maquinas-${t}`).append(li)
+    }
   }
   $('auto-esgoto').addEventListener('click', () => fazer(x => { x.esgoto.auto = !x.esgoto.auto }))
-  $('mais-cofre').addEventListener('click', () => fazer(x => ec.comprar(x, 'deposito')))
+  $('mais-cofre').addEventListener('click', () => fazer(ec.aumentarCofre))
   $('impostos').addEventListener('click', ev => { if (ev.target.value) fazer(x => { x.impostos = +ev.target.value }) })
   const bater = o => { if (cenas.underground.bater(o)) fazer(x => o.tipo === 'lodo' ? ec.limpar(x, o.id) : ec.minar(x, hoje(), o.i)) }
   $('limpar').addEventListener('click', () => { const o = cenas.underground.alvos.find(a => a.tipo === 'lodo'); if (o) { o.golpes = 9; bater(o) } })
@@ -132,9 +161,13 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
 
   // ------------------------------------------------ rato, dedos e teclas
 
-  function descrever({ o }) {
+  function descrever({ o, melhorar }) {
     const onde = lugar()
     if (onde === 'underground') return o.tipo === 'lodo' ? ['Entupimento', 'Clica 3 vezes para o partir'] : ['Minério de tokens', `Clica 3 vezes e ganhas ${mil(ec.MINERIO)}`]
+    if (melhorar) {
+      const grau = e[onde].graus[o] + 1, p = ec.precoNivel(e, onde, o)
+      return [`Melhorar para o nível ${grau}`, `${material(grau).nome[0].toUpperCase()}${material(grau).nome.slice(1)}, custa ${milhoes(p)}${e.cofre < p ? ' e ainda não tens' : ''}`]
+    }
     if (onde !== 'cidade') return [`${NOMES[onde][0]} ${o + 1}`, e[onde].ligadas[o] ? 'Clica para desligar' : 'Clica para ligar']
     if (o === 'cofre') return ['Cofre', `${numero(Math.floor(e.cofre))} tokens, cabem ${milhoes(ec.cabem(e))}`]
     if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
@@ -156,7 +189,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     const p = e && cena().procurar(ev.offsetX, ev.offsetY), onde = lugar()
     if (!p) return
     if (onde === 'underground') bater(p.o)
-    else if (onde !== 'cidade') fazer(x => ec.alternar(x, onde, p.o))
+    else if (onde !== 'cidade') fazer(x => p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
     else if (p.o === 'luz' || p.o === 'agua') location.hash = `cidade/${p.o}`
     apontar(ev)
   }

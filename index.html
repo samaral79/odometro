@@ -165,6 +165,11 @@
   .ecra button:hover { border-color: var(--ecra-letra); }
   .ecra button:is([aria-checked=true], [aria-pressed=true]) { background: var(--ecra-letra); border-color: var(--ecra-letra); color: var(--ecra); }
   .ecra button:disabled { opacity: .5; cursor: default; border-color: #577361; }
+  .niveis { display: grid; gap: 10px; margin: 12px 0; }
+  .niveis > div { display: grid; grid-template-columns: 1fr 1.5fr; gap: 5px 6px; }
+  .niveis p { grid-column: 1 / -1; margin: 0; line-height: 1.2; }
+  .niveis strong, .niveis small { display: block; }
+  .nota { display: block; margin-top: 10px; }
   .chave, .compra { display: block; width: 100%; margin-top: 8px; }
   .chave[aria-checked=true]::after { content: ": ligado"; }
   .chave[aria-checked=false]::after { content: ": desligado"; }
@@ -177,6 +182,12 @@
   .outra-aba { overflow: hidden !important; }
   .outra-aba #abas { background: rgb(10 18 24 / .9); }
   .outra-aba :is(#tablier, #farois, #dica, #jogo) { visibility: hidden; }
+
+  @media (max-height: 880px) {                            /* os botões de sair ficam sempre à vista */
+    #camara { display: flex; flex-direction: column; gap: 8px; }
+    #camara .teclas { order: -1; margin: 0; }
+    #camara .ecra { flex: none; }
+  }
 
   /* Sem largura para tudo ao lado: a estrada fica em cima e o tablier desce com a página. */
   @media (max-width: 1020px), (max-height: 540px) {
@@ -308,7 +319,8 @@
           <dt>Humor</dt><dd class="nivel" id="n-humor"></dd>
         </dl>
         <small id="humor" role="status"></small>
-        <dl><dt>Blocos</dt><dd id="blocos"></dd><dt>Habitantes</dt><dd id="habitantes"></dd></dl>
+        <dl><dt>Blocos</dt><dd id="blocos"></dd><dt>Cresce</dt><dd id="cresce"></dd><dt>Habitantes</dt><dd id="habitantes"></dd></dl>
+        <small id="previsao"></small>
         <h3>Impostos</h3>
         <div class="maquinas" id="impostos"><button value="0">Nenhuns</button><button value="1">Normais</button><button value="2">Altos</button></div>
         <button class="compra" id="mais-cofre"></button>
@@ -318,26 +330,24 @@
         <small id="estado-luz"></small>
         <dl>
           <dt>Serve</dt><dd id="produz-luz"></dd>
-          <dt>A cidade precisa</dt><dd id="precisa-luz"></dd>
+          <dt>Precisa agora</dt><dd id="precisa-luz"></dd>
+          <dt>Precisa na hora de ponta</dt><dd id="ponta-luz"></dd>
           <dt>Gasta</dt><dd id="gasta-luz"></dd>
         </dl>
-        <h3>Turbinas</h3>
-        <div class="maquinas" id="maquinas-luz"></div>
+        <div class="niveis" id="maquinas-luz"></div>
         <button class="chave" role="switch" aria-checked="true" id="auto-luz">Automático</button>
-        <button class="compra" id="comprar-luz"></button>
       </div>
       <div data-lugar="agua" hidden>
         <div class="nivel" id="serve-agua"></div>
         <small id="estado-agua"></small>
         <dl>
           <dt>Serve</dt><dd id="produz-agua"></dd>
-          <dt>A cidade precisa</dt><dd id="precisa-agua"></dd>
+          <dt>Precisa agora</dt><dd id="precisa-agua"></dd>
+          <dt>Precisa na hora de ponta</dt><dd id="ponta-agua"></dd>
           <dt>Gasta</dt><dd id="gasta-agua"></dd>
         </dl>
-        <h3>Bombas</h3>
-        <div class="maquinas" id="maquinas-agua"></div>
+        <div class="niveis" id="maquinas-agua"></div>
         <button class="chave" role="switch" aria-checked="true" id="auto-agua">Automático</button>
-        <button class="compra" id="comprar-agua"></button>
       </div>
       <div data-lugar="underground" hidden>
         <div class="nivel" id="corre"></div>
@@ -345,6 +355,7 @@
         <dl><dt>Entupimentos</dt><dd id="entupidos"></dd><dt>Minérios por apanhar hoje</dt><dd id="minerios"></dd></dl>
         <button class="chave" role="switch" aria-checked="true" id="auto-esgoto">Equipa de limpeza</button>
         <button class="compra" id="limpar">Limpar um entupimento</button>
+        <small class="nota">O que apanhas aqui vai só para o cofre da cidade. Não conta na viagem nem nos projetos.</small>
       </div>
     </div>
     <div class="teclas" data-lugar="cidade">

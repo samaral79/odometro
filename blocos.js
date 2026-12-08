@@ -35,6 +35,7 @@ const TEXTURAS = {
   folhas: (u, v, face, r) => grao([84, 138, 62], .16)(u, v, face, r).map(c => c * (r() < .16 ? .66 : 1)),
   outono: (u, v, face, r) => grao([196, 134, 56], .16)(u, v, face, r).map(c => c * (r() < .16 ? .7 : 1)),
   ouro: (u, v, face, r) => acesa(misturar(OURO, [255, 244, 190], !u || !v ? .75 : r() * .25).map(c => c * (u === 7 || v === 7 ? .74 : 1))),
+  diamante: (u, v, face, r) => misturar([74, 206, 204], [206, 255, 250], !u || !v ? .7 : (u + v) % 5 === 0 ? .5 : r() * .2).map(c => c * (u === 7 || v === 7 ? .76 : 1)),
   ferro: (u, v, face, r) => grao([202, 206, 208], .03)(u, v, face, r).map(c => c * (u === 7 || v === 7 ? .82 : 1)),
   escuro: grao([66, 70, 78], .08),
   cobre: (u, v, face, r) => grao([200, 116, 78], .06)(u, v, face, r).map(c => c * (v % 2 ? .84 : 1)),
@@ -246,6 +247,21 @@ export class Mundo {
       const chao = i.tela.height - i.oy, alto = i.tela.height * k * estica
       this.g.drawImage(i.tela, a - i.ox * k, b + chao * k - alto, i.tela.width * k, alto)
     }
+  }
+
+  /** Um letreiro espetado num ponto. Devolve onde ficou, para se poder clicar nele. */
+  escrever(texto, x, y, z, letra = '#ffc448', fundo = '#1c2a22') {
+    const g = this.g, n = this.nitidez, [a, b] = this.ponto(x, y, z)
+    g.font = `700 ${18 * n}px "Nimbus Sans Narrow", "Arial Narrow", sans-serif`
+    const l = Math.round(g.measureText(texto).width + 20 * n), e = Math.round(a - l / 2), c = Math.round(b - 34 * n)
+    g.fillStyle = fundo
+    g.fillRect(e, c, l, 28 * n)
+    g.fillRect(Math.round(a - 3 * n), c + 28 * n, 6 * n, 6 * n)
+    g.fillStyle = letra
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(texto, a, c + 15 * n)
+    return [e, c, l, 28 * n]
   }
 
   pulverizar(x, y, z, cor, quantos, forca = 1) {

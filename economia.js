@@ -1,8 +1,8 @@
 // A economia da cidade. Os tokens são o dinheiro: entram quando o Claude trabalha e quando as pessoas
 // pagam impostos, e saem para pagar a luz, a água e o esgoto. Aqui não se desenha nada.
-// É tudo a brincar: nada disto gasta tokens a sério.
+// É um jogo à parte: nada disto gasta tokens a sério nem muda os números da viagem e dos projetos.
 
-export const MAQUINAS = 8                                 // por central; depois disso melhoram-se
+export const MAQUINAS = 3                                 // por central, e cada uma sobe de nível
 export const CABE = 60e6                                  // tokens em cada depósito
 export const PRECO_DEPOSITO = 30e6
 export const LIMPEZA = 150e3                              // o que a equipa leva por cada entupimento
@@ -10,8 +10,8 @@ export const ACHADO = 100e3                               // o que se encontra a
 export const MINERIO = 500e3
 export const MINERIOS = 14                                // por dia
 export const CENTRAIS = {
-  luz: { forca: 4000, custo: 2.5, preco: 40e6 },          // blocos que uma máquina serve, tokens por bloco e minuto
-  agua: { forca: 5000, custo: 1.5, preco: 30e6 },
+  luz: { custo: 2.5, preco: 2000 },                       // tokens por bloco e minuto; preço por cada bloco que a máquina serve
+  agua: { custo: 1.5, preco: 1500 },
 }
 export const IMPOSTOS = [{ paga: 0, humor: .05 }, { paga: 8, humor: 0 }, { paga: 16, humor: -.25 }]
 const TOLERA = 2, MAX_ENTUPIDOS = 12, CADA = 6            // um entupimento novo a cada 6 minutos
@@ -26,34 +26,47 @@ export function procura(tipo, hora, blocos) {
   return blocos * (.55 + .45 * pico)
 }
 
-export const forca = (e, tipo) => CENTRAIS[tipo].forca * (1 + .25 * e[tipo].melhorias)
+/** Quantos blocos serve a máquina `i`. Cada nível junta metade da força inicial. */
+export const forca = (e, tipo, i) => e[tipo].base * (1 + .5 * (e[tipo].graus[i] - 1))
 export const ligadas = (e, tipo) => e[tipo].ligadas.filter(Boolean).length
-export const capacidade = (e, tipo) => ligadas(e, tipo) * forca(e, tipo)
+export const capacidade = (e, tipo) => e[tipo].ligadas.reduce((s, l, i) => s + (l ? forca(e, tipo, i) : 0), 0)
+export const maximo = (e, tipo) => e[tipo].graus.reduce((s, _, i) => s + forca(e, tipo, i), 0)
 export const despesa = (e, tipo) => capacidade(e, tipo) * CENTRAIS[tipo].custo
 export const cabem = e => e.depositos * CABE
 
+/** As três máquinas começam no nível 1 e chegam para o dia, mas não para as horas de ponta. */
+const central = blocos => ({ base: Math.max(200, blocos * .2), ligadas: Array(MAQUINAS).fill(true), graus: Array(MAQUINAS).fill(1), auto: true, nivel: 1 })
+
 export function nova({ blocos, total, agora }) {
-  const central = tipo => {
-    const c = { ligadas: [], melhorias: 0, auto: true, nivel: 1 }
-    const n = Math.ceil(blocos / CENTRAIS[tipo].forca) + 1
-    c.ligadas = Array(limitar(n, 2, MAQUINAS)).fill(true)
-    if (n > MAQUINAS) c.melhorias = Math.ceil((n / MAQUINAS - 1) / .25)
-    return c
-  }
   return {
-    v: 1, cofre: 40e6, depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
-    luz: central('luz'), agua: central('agua'),
+    v: 2, cofre: limitar(blocos * 2000, 1e6, 40e6), depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
+    luz: central(blocos), agua: central(blocos),
     esgoto: { auto: true, entupidos: [], conta: 0, relogio: 0, nivel: 1 },
     minas: { dia: '', feitas: [] },
   }
 }
 
+/** Na versão 1 compravam-se máquinas todas iguais. Passam a três, e o que se gastou a mais volta ao cofre. */
+function converter(g, blocos) {
+  for (const [tipo, servia, custou] of [['luz', 4000, 40e6], ['agua', 5000, 30e6]]) {
+    const tinha = Math.min(8, Math.max(2, Math.ceil(blocos / servia) + 1))
+    g.cofre += Math.max(0, g[tipo].ligadas.length - tinha) * custou
+    for (let m = 0; m < g[tipo].melhorias; m++) g.cofre += custou * (2 + m)
+    g[tipo] = central(blocos)
+  }
+  while (g.cofre > cabem(g)) g.depositos++
+  g.v = 2
+  return g
+}
+
 /** O que estava guardado no browser, se ainda fizer sentido. Senão, uma economia nova. */
 export function carregar(g, inicio) {
-  const numeros = g && [g.cofre, g.depositos, g.feliz, g.total, g.quando, g.luz?.nivel, g.agua?.nivel, g.luz?.melhorias, g.agua?.melhorias, g.esgoto?.nivel, g.esgoto?.conta, g.esgoto?.relogio]
-  const boa = g?.v === 1 && numeros.every(Number.isFinite) && IMPOSTOS[g.impostos] && Array.isArray(g.luz.ligadas)
+  const numeros = g && [g.cofre, g.depositos, g.feliz, g.total, g.quando, g.luz?.nivel, g.agua?.nivel, g.esgoto?.nivel, g.esgoto?.conta, g.esgoto?.relogio]
+  const boa = g && numeros.every(Number.isFinite) && IMPOSTOS[g.impostos] && Array.isArray(g.luz.ligadas)
     && Array.isArray(g.agua.ligadas) && Array.isArray(g.esgoto.entupidos) && Array.isArray(g.minas?.feitas)
-  return boa ? g : nova(inicio)
+  if (boa && g.v === 1 && g.luz.melhorias >= 0 && g.agua.melhorias >= 0) return converter(g, inicio.blocos)
+  const maquinas = c => c.base > 0 && c.ligadas.length === MAQUINAS && c.graus?.length === MAQUINAS && c.graus.every(n => n >= 1)
+  return boa && g.v === 2 && maquinas(g.luz) && maquinas(g.agua) ? g : nova(inicio)
 }
 
 function passo(e, min, { blocos, hora, entrada }) {
@@ -63,8 +76,8 @@ function passo(e, min, { blocos, hora, entrada }) {
   for (const tipo of ['luz', 'agua']) {
     precisa[tipo] = procura(tipo, hora, blocos)
     if (e[tipo].auto) {
-      const n = Math.ceil(precisa[tipo] / forca(e, tipo))
-      e[tipo].ligadas = e[tipo].ligadas.map((_, i) => i < n)
+      let ha = 0
+      e[tipo].ligadas = e[tipo].graus.map((_, i) => { const liga = ha < precisa[tipo]; ha += forca(e, tipo, i); return liga })
     }
     gastos += despesa(e, tipo)
   }
@@ -110,20 +123,19 @@ export function alternar(e, tipo, i) {
   e[tipo].ligadas[i] = !e[tipo].ligadas[i]
 }
 
-export function preco(e, oque) {
-  if (oque === 'deposito') return PRECO_DEPOSITO * (1 + .25 * (e.depositos - 2))
-  return CENTRAIS[oque].preco * (e[oque].ligadas.length < MAQUINAS ? 1 : 2 + e[oque].melhorias)
-}
+export const precoCofre = e => PRECO_DEPOSITO * (1 + .25 * (e.depositos - 2))
+export const precoNivel = (e, tipo, i) => e[tipo].base * CENTRAIS[tipo].preco * 1.25 ** (e[tipo].graus[i] - 1)
 
-export function comprar(e, oque) {
-  const p = preco(e, oque)
-  if (e.cofre < p) return false
-  e.cofre -= p
-  if (oque === 'deposito') e.depositos++
-  else if (e[oque].ligadas.length < MAQUINAS) e[oque].ligadas.push(true)
-  else e[oque].melhorias++
+function pagar(e, quanto) {
+  if (e.cofre < quanto) return false
+  e.cofre -= quanto
   return true
 }
+export const aumentarCofre = e => pagar(e, precoCofre(e)) && !!++e.depositos
+export const melhorar = (e, tipo, i) => pagar(e, precoNivel(e, tipo, i)) && !!++e[tipo].graus[i]
+
+/** Dias até a central não chegar para as horas de ponta, se a cidade continuar a crescer assim. */
+export const chegaPara = (e, tipo, blocos, porDia) => maximo(e, tipo) < blocos ? 0 : porDia > 0 ? (maximo(e, tipo) - blocos) / porDia : Infinity
 
 const receber = (e, n) => { e.cofre = Math.min(cabem(e), e.cofre + n) }
 

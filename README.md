@@ -54,31 +54,39 @@ is 250,000 tokens, and each project has its own buildings. When Claude is workin
 blocks fly out of the vault and land while you watch. **Ver crescer** builds the whole city
 again from your first day.
 
-![The token city at dusk, with made-up projects](docs/cidade.jpg)
+![The token city being built at dusk, with made-up projects](docs/cidade.jpg)
 
 Tokens are also the city's money. The vault fills when Claude uses tokens and when people
 pay taxes, and it pays for three services:
 
-- **Power station:** click it to go inside and turn the turbines on and off. The city needs
-  more light in the evening.
+- **Power station:** click it to go inside. It has three turbines, which you can turn on and
+  off or upgrade. The city needs more light in the evening.
 - **Water station:** the same, with pumps. The city needs more water in the morning and at
   dinner time.
 - **Sewer:** choose **Ir para o underground**. Pipes get blocked over time, and you can
   break the blockages yourself or leave them to the cleaning crew. There is also token ore
   to mine, 14 blocks a day.
 
-![Inside the power station](docs/central.jpg)
+![Inside the power station, with wood, iron and diamond turbines](docs/central.jpg)
 
 ![The sewers under the city](docs/underground.jpg)
 
-If something is missing, or taxes are high, people get angry and protest in the centre. The
-stations and the cleaning crew start on automatic, so the city looks after itself while the
-vault has tokens. As it grows, you need to buy more machines.
+Machines start at level 1, made of wood, and go through stone, iron, gold and diamond. Each
+level serves more blocks and costs more. At first they are enough for the day but not for
+the busiest hours.
+
+The city grows by one block for every 250,000 tokens Claude uses, and every block needs
+light and water. The panel shows how fast it is growing and when your machines will no
+longer be enough.
+
+If something is missing, or taxes are high, people get angry and protest in the centre.
+Automatic mode turns machines on and off for you, but upgrades are up to you.
 
 Drag to move, and scroll or pinch to zoom. The arrow keys, + and − also work, and Esc takes
 you back to the surface.
 
-This is only a game: running the city does not use any real tokens. Its state is saved in
+This is only a game, kept apart from your real numbers. Running the city does not use any
+real tokens, and what you mine or spend never changes the other tabs. Its state is saved in
 your browser.
 
 ## Driving
