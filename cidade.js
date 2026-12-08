@@ -455,5 +455,20 @@ export class Cidade extends Mundo {
     }
     for (const v of this.voos) if (v.t < .62) this.bloco('ouro', ...this.voo(v))
     this.desenharPoeira()
+    if (this.letreiro) this.mostrarLetreiro()
+  }
+
+  /** Quanto há no cofre, por cima dele. Desenha-se no fim, para nenhum prédio o tapar. */
+  mostrarLetreiro() {
+    const g = this.g, n = this.nitidez, [a, b] = this.ponto(RUA + LADO / 2, RUA + LADO / 2, ALTURAS.cofre + 1)
+    g.font = `700 ${18 * n}px "Nimbus Sans Narrow", "Arial Narrow", sans-serif`
+    const l = Math.round(g.measureText(this.letreiro).width + 20 * n), x = Math.round(a - l / 2), y = Math.round(b - 34 * n)
+    g.fillStyle = '#1c2a22'
+    g.fillRect(x, y, l, 28 * n)
+    g.fillRect(Math.round(a - 3 * n), y + 28 * n, 6 * n, 6 * n)
+    g.fillStyle = '#ffc448'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(this.letreiro, a, y + 15 * n)
   }
 }

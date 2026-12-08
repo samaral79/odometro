@@ -152,7 +152,8 @@
   .teclas a { display: grid; place-items: center; text-align: center; text-decoration: none; }
   .teclas .larga { flex-basis: 100%; }
   .dinheiro { margin: 0; }
-  .dinheiro dt { color: var(--ecra-letra); font-weight: 700; }
+  .dinheiro strong { font-size: 30px; line-height: 1.1; color: #ffc448; font-variant-numeric: tabular-nums; }
+  .dinheiro + dl { margin-top: 2px; }
   .nivel { height: 12px; border-radius: 3px; background: linear-gradient(var(--cor, #8fd46a) 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
   .nivel[data-estado=medio] { --cor: #ffc448; }
   .nivel[data-estado=mau] { --cor: #ff6a4a; }
@@ -297,7 +298,8 @@
     <div class="ecra">
       <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="underground" hidden>Underground</span></h2>
       <div id="reserva"></div>
-      <dl class="dinheiro"><dt id="dinheiro"></dt><dd id="saldo"></dd></dl>
+      <p class="dinheiro"><strong id="dinheiro"></strong> tokens</p>
+      <dl><dt id="cabem"></dt><dd id="saldo"></dd></dl>
       <div data-lugar="cidade">
         <dl class="servicos">
           <dt>Luz</dt><dd class="nivel" id="n-luz"></dd>

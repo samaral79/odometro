@@ -28,6 +28,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     ec.avancar(e, { agora, total: dados.total, blocos: cidade.blocos })
     cidade.economia = e
     cidade.razoes = ec.queixas(e)
+    cidade.letreiro = `${numero(Math.floor(e.cofre / 1e5) / 10, 1)} M`
     for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
     cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, minerios: ec.porMinar(e, hoje()), dia: hoje(), nivel: e.esgoto.nivel })
     if (agora - guardado > 5000) salvar()
@@ -57,10 +58,11 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (!e) return
     const onde = lugar()
     for (const p of document.querySelectorAll('#camara [data-lugar]')) p.hidden = p.dataset.lugar !== onde
-    texto('dinheiro', `${numero(e.cofre / 1e6, 1)} M de ${milhoes(ec.cabem(e))}`)
+    texto('dinheiro', numero(Math.floor(e.cofre)))
+    texto('cabem', `Cabem ${milhoes(ec.cabem(e))}`)
     barra('reserva', e.cofre / ec.cabem(e))
     const ganho = e.saldo + dados.porMinuto
-    texto('saldo', e.cofre >= ec.cabem(e) * .999 ? 'Cofre cheio' : `${ganho < 0 ? '−' : '+'}${mil(Math.abs(ganho))} por minuto`)
+    texto('saldo', e.cofre >= ec.cabem(e) * .999 ? 'Cofre cheio' : `Média: ${ganho < 0 ? '−' : '+'}${mil(Math.abs(ganho))} por minuto`)
     if (onde === 'cidade') mostrarCidade()
     else if (onde === 'underground') mostrarEsgoto()
     else mostrarCentral(onde)
@@ -134,7 +136,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     const onde = lugar()
     if (onde === 'underground') return o.tipo === 'lodo' ? ['Entupimento', 'Clica 3 vezes para o partir'] : ['Minério de tokens', `Clica 3 vezes e ganhas ${mil(ec.MINERIO)}`]
     if (onde !== 'cidade') return [`${NOMES[onde][0]} ${o + 1}`, e[onde].ligadas[o] ? 'Clica para desligar' : 'Clica para ligar']
-    if (o === 'cofre') return ['Cofre', 'O dinheiro da cidade são tokens']
+    if (o === 'cofre') return ['Cofre', `${numero(Math.floor(e.cofre))} tokens, cabem ${milhoes(ec.cabem(e))}`]
     if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
     if (o === 'agua') return ['Central de água', 'Clica para entrar']
     return [o.dono.nome, `${numero(o.dono.blocos)} ${o.dono.blocos === 1 ? 'bloco' : 'blocos'}${o.dono.lotes.length > 1 ? ` em ${o.dono.lotes.length} prédios` : ''}`]
@@ -148,7 +150,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     etiqueta.replaceChildren(elemento('strong', nome), resto)
     const meia = etiqueta.offsetWidth / 2 + 8
     etiqueta.style.left = `${Math.min(innerWidth - meia, Math.max(meia, p.x))}px`
-    etiqueta.style.top = `${Math.max(etiqueta.offsetHeight + 12, p.y - 10)}px`
+    etiqueta.style.top = `${Math.max(etiqueta.offsetHeight + 12, p.y - (p.o === 'cofre' ? 48 : 10))}px`      // por cima do letreiro
   }
   function clicar(ev) {
     const p = e && cena().procurar(ev.offsetX, ev.offsetY), onde = lugar()
