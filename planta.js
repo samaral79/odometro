@@ -19,12 +19,12 @@ export function acaso(semente) {
 export const sementeDe = texto => [...texto].reduce((n, c) => Math.imul(n, 31) + c.charCodeAt(0) | 0, 7)
 
 /** Os blocos de um prédio, pela ordem em que se põem: andar a andar, sem nenhum no ar. */
-export function forma(semente, baixo) {
+export function forma(semente, baixo, teto = 99) {
   const r = acaso(semente), tipo = Math.floor(r() * 4), blocos = []
   const andar = (z, x0, y0, l, c, dentro = () => true) => {
     for (let y = y0; y < y0 + c; y++) for (let x = x0; x < x0 + l; x++) if (dentro(x, y)) blocos.push([x, y, z])
   }
-  const altura = baixo ? 5 + Math.floor(r() * 5) : 14 + Math.floor(r() * 12)
+  const altura = Math.min(teto, baixo ? 5 + Math.floor(r() * 5) : 14 + Math.floor(r() * 12))
   const deitado = r() < .5
   for (let z = 0; z < altura; z++) {
     if (tipo === 0) andar(z, 1, 1, 5, 5)                                            // torre
@@ -37,14 +37,15 @@ export function forma(semente, baixo) {
   return blocos
 }
 
-const chave = (gx, gy) => `${gx},${gy}`
+export const chave = (gx, gy) => `${gx},${gy}`
+export const ESPECIAIS = { '0,0': 'cofre', '1,0': 'luz', '0,1': 'agua' }
 
 export class Planta {
   constructor() {
     this.donos = new Map()        // nome -> { nome, solta, blocos, lotes }
     this.lotes = new Map()        // "gx,gy" -> lote
     this.historia = []            // cada bloco, pela ordem em que foi posto: { lote, dia }
-    this.ocupados = new Set([chave(0, 0), chave(1, 0)])     // o armazém e a central
+    this.ocupados = new Set(Object.keys(ESPECIAIS))
   }
 
   /** O lote livre mais perto de (x, y). */
@@ -62,7 +63,9 @@ export class Planta {
   abrirLote(dono) {
     const perto = dono.lotes[0] ?? { gx: 0, gy: 0 }, { gx, gy } = this.livre(perto.gx, perto.gy)
     const lote = { gx, gy, dono, semente: sementeDe(dono.nome) + dono.lotes.length * 7919, n: 0 }
-    lote.forma = forma(lote.semente, dono.solta)
+    // À frente do cofre e das centrais só há prédios baixos, para não os taparem.
+    const tapa = gx >= 0 && gy >= 0 && Math.abs(gx - gy) < 2
+    lote.forma = forma(lote.semente, dono.solta, tapa ? [4, 4, 4, 6, 12, 19][gx + gy] : undefined)
     this.ocupados.add(chave(gx, gy))
     this.lotes.set(chave(gx, gy), lote)
     dono.lotes.push(lote)

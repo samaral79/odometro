@@ -1,4 +1,4 @@
-import { Cidade } from './cidade.js'
+import { montarCamara } from './camara.js'
 import { Conducao } from './conducao.js'
 import { Estrada, solEm } from './estrada.js'
 
@@ -194,7 +194,7 @@ const guardar = (k, v) => { try { v === null ? localStorage.removeItem(k) : loca
 const ler = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
 let parcial = ler('parcial')
 let dados = null
-const aba = () => ['projetos', 'cidade'].find(a => location.hash === `#${a}`) ?? 'viagem'
+const aba = () => ['projetos', 'cidade'].find(a => location.hash.split('/')[0] === `#${a}`) ?? 'viagem'
 const conducao = new Conducao()
 const estrada = new Estrada($('cena'), $('fundo'), conducao)
 
@@ -233,7 +233,7 @@ function mostrar() {
   document.title = `${milhoes(d.total)} de tokens`
   $('resumo').textContent = `${numero(d.total)} tokens no total, ${numero(d.hoje)} hoje, ${numero(d.porMinuto)} por minuto.`
   mostrarProjetos()
-  mostrarCidade()
+  if (aba() === 'cidade') camara.dados(d)
   estrada.dados({ ...d, placa: v && { nome: v.destino.nome, km: numero(v.faltam) } })
 }
 
@@ -302,86 +302,7 @@ for (const id of ['placa-projetos', 'placa-soltas']) $(id).querySelector('button
 
 // ---------------------------------------------------------------- cidade
 
-const terreno = $('terreno'), cidade = new Cidade(terreno, quieto)
-const mil = n => n < 1e6 ? `${numero(n / 1e3)} mil` : milhoes(n)
-const duracao = min => min < 60 ? `${Math.floor(min)} min` : `${Math.floor(min / 60)} h ${Math.floor(min % 60)} min`
-
-function mostrarCidade() {
-  if (!dados || aba() !== 'cidade') return
-  cidade.dados(dados)
-  if (quieto) cidade.acabar()
-  contarCidade()
-}
-let contado = ''
-function contarCidade() {
-  if (!dados) return
-  const { energia: e, postos, planta, dia } = cidade
-  const luz = e.guardados / e.gasto
-  const novo = [Math.round(e.guardados / 1e4), postos, planta.lotes.size, dia, e.cabem].join()
-  if (novo === contado) return
-  contado = novo
-  $('reserva').style.setProperty('--parte', (e.guardados / e.cabem).toFixed(4))
-  $('autonomia').textContent = luz >= 1 ? `Dá luz à cidade durante ${duracao(luz)}` : 'Vazio: a cidade fica às escuras até o Claude trabalhar'
-  $('guardados').textContent = `${milhoes(e.guardados)} de ${milhoes(e.cabem)}`
-  $('gasto').textContent = `${mil(e.gasto)} por minuto`
-  $('blocos').textContent = numero(postos)
-  $('predios').textContent = numero([...planta.lotes.values()].filter(l => l.feitos).length)
-  $('data').hidden = !dia
-  if (dia) $('data').textContent = diaPorExtenso(dia)
-  else terreno.setAttribute('aria-label', `Uma cidade com ${numero(postos)} blocos. Usa as setas para a percorrer, + e − para aproximar e afastar.`)
-}
-
-function apontarCidade(e) {
-  const p = e && cidade.procurar(e.offsetX, e.offsetY), t = $('etiqueta')
-  t.hidden = !p
-  if (!p) return
-  const { o } = p
-  const [nome, resto] = o === 'armazem' ? ['Armazém de tokens', 'Enche quando o Claude trabalha']
-    : o === 'central' ? ['Central elétrica', 'Gasta tokens para dar luz à cidade']
-    : [o.dono.nome, `${numero(o.dono.blocos)} ${o.dono.blocos === 1 ? 'bloco' : 'blocos'}${o.dono.lotes.length > 1 ? ` em ${o.dono.lotes.length} prédios` : ''}`]
-  t.replaceChildren(elemento('strong', nome), resto)
-  const meia = t.offsetWidth / 2 + 8
-  t.style.left = `${Math.min(innerWidth - meia, Math.max(meia, p.x))}px`
-  t.style.top = `${Math.max(t.offsetHeight + 12, p.y - 8)}px`
-}
-
-const dedos = new Map()                                   // um dedo arrasta, dois aproximam
-terreno.addEventListener('pointerdown', e => {
-  terreno.setPointerCapture(e.pointerId)
-  dedos.set(e.pointerId, [e.offsetX, e.offsetY])
-  apontarCidade(e)
-})
-terreno.addEventListener('pointermove', e => {
-  const antes = dedos.get(e.pointerId)
-  if (!antes) return apontarCidade(e)
-  const agora = [e.offsetX, e.offsetY], outro = [...dedos].find(([id]) => id !== e.pointerId)?.[1]
-  if (outro) {
-    const longe = p => Math.max(20, Math.hypot(p[0] - outro[0], p[1] - outro[1]))
-    cidade.aproximar(longe(agora) / longe(antes), (agora[0] + outro[0]) / 2, (agora[1] + outro[1]) / 2)
-  } else if (Math.hypot(agora[0] - antes[0], agora[1] - antes[1]) < 1) return
-  else cidade.arrastar(agora[0] - antes[0], agora[1] - antes[1])
-  dedos.set(e.pointerId, agora)
-  apontarCidade(null)
-})
-for (const fim of ['pointerup', 'pointercancel']) terreno.addEventListener(fim, e => dedos.delete(e.pointerId))
-terreno.addEventListener('pointerleave', () => apontarCidade(null))
-terreno.addEventListener('wheel', e => {
-  e.preventDefault()
-  cidade.aproximar(Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * .004), e.offsetX, e.offsetY)
-  apontarCidade(null)
-}, { passive: false })
-terreno.addEventListener('keydown', e => {
-  const anda = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key]
-  const vezes = { '+': 1.25, '=': 1.25, '-': .8 }[e.key]
-  if ((!anda && !vezes) || e.ctrlKey || e.metaKey || e.altKey) return
-  e.preventDefault()
-  anda ? cidade.arrastar(...anda) : cidade.aproximar(vezes)
-})
-$('crescer').addEventListener('click', () => cidade.crescer())
-$('perto').addEventListener('click', () => cidade.aproximar(1.4))
-$('longe').addEventListener('click', () => cidade.aproximar(1 / 1.4))
-$('tudo').addEventListener('click', () => cidade.enquadrar())
-new ResizeObserver(() => cidade.medir()).observe(terreno)
+const camara = montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento, ler, guardar })
 
 // ---------------------------------------------------------------- som do motor
 
@@ -476,7 +397,7 @@ cena.addEventListener('keydown', e => {
 // ---------------------------------------------------------------- andar
 
 const hora = new URLSearchParams(location.search).get('hora')     // ?hora=18.5 mostra o céu dessa hora
-if (hora !== null) estrada.agora = cidade.agora = () => { const d = new Date(); d.setHours(Math.floor(hora), (hora % 1) * 60); return d }
+if (hora !== null) estrada.agora = camara.agora = () => { const d = new Date(); d.setHours(Math.floor(hora), (hora % 1) * 60); return d }
 
 function medir() {
   const m = $('velocidade').getBoundingClientRect(), t = $('tablier').getBoundingClientRect()
@@ -576,8 +497,10 @@ function mudarAba() {
   if (!fora) return
   largar()
   mostrarProjetos()
-  cidade.medir()
-  mostrarCidade()
+  if (qual === 'cidade') {
+    if (dados) camara.dados(dados)
+    camara.entrar()
+  }
   $(qual === 'cidade' ? 'terreno' : 'projetos').focus({ preventScroll: true })     // para as setas funcionarem logo
 }
 addEventListener('hashchange', mudarAba)
@@ -588,12 +511,7 @@ function quadro(agora) {
   const passou = agora - antes, dt = Math.min(.05, passou / 1000), c = conducao
   antes = agora
   if (aba() === 'cidade') {                               // a estrada fica tapada: só se trata da cidade
-    if (!quieto) cidade.andar(dt)
-    if (!quieto || cidade.mudou || agora - pintado > 500) {
-      cidade.desenhar()
-      pintado = agora
-      contarCidade()
-    }
+    camara.quadro(dt, agora)
     requestAnimationFrame(quadro)
     return
   }

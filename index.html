@@ -99,11 +99,11 @@
   dt { color: var(--ecra-suave); }
   dd { margin: 0; text-align: right; font-weight: 700; }
   .teclas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .teclas button {
+  .teclas :is(button, a) {
     flex: 1; min-height: 40px; padding: 6px 10px; font: 700 15px/1.1 var(--letra); color: #f3ecd6; cursor: pointer;
     border: 0; border-radius: 6px; background: linear-gradient(#3d4547, #1d2223); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 3px 5px rgb(0 0 0 / .5);
   }
-  .teclas button:active, .teclas button[aria-pressed=true] { background: linear-gradient(#171b1c, #2a3032); box-shadow: inset 0 2px 5px rgb(0 0 0 / .7); color: #ffcf7d; }
+  .teclas :is(button, a):active, .teclas button[aria-pressed=true] { background: linear-gradient(#171b1c, #2a3032); box-shadow: inset 0 2px 5px rgb(0 0 0 / .7); color: #ffcf7d; }
   #aviso { margin: 0 0 10px; padding: 10px 14px; border-radius: 6px; background: #f3ecd6; color: var(--tinta); }
 
   #abas { position: fixed; z-index: 2; right: 28px; top: 22px; display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgb(10 18 24 / .62); }
@@ -145,7 +145,28 @@
   #terreno:active { cursor: grabbing; }
   #terreno:focus-visible { outline: 3px solid #ffd27a; outline-offset: -6px; }
   #camara { position: absolute; left: 28px; bottom: 28px; width: 330px; }
+  #camara { max-height: calc(100vh - 40px); overflow: auto; padding: 2px; }
   #camara h2 { margin: 0; font-size: 25px; line-height: 1.1; }
+  #camara h3 { margin: 12px 0 6px; font-size: 16px; line-height: 1.1; }
+  #camara .teclas { margin-top: 8px; }
+  .teclas a { display: grid; place-items: center; text-align: center; text-decoration: none; }
+  .teclas .larga { flex-basis: 100%; }
+  .dinheiro { margin: 0; }
+  .dinheiro dt { color: var(--ecra-letra); font-weight: 700; }
+  .nivel { height: 12px; border-radius: 3px; background: linear-gradient(var(--cor, #8fd46a) 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
+  .nivel[data-estado=medio] { --cor: #ffc448; }
+  .nivel[data-estado=mau] { --cor: #ff6a4a; }
+  div.nivel { margin: 12px 0 6px; }
+  .servicos { align-items: center; margin-bottom: 6px; }
+  .maquinas { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ecra button { min-height: 36px; padding: 5px 10px; border: 2px solid #577361; border-radius: 5px; background: none; color: var(--ecra-letra); font: 700 16px/1.1 var(--letra); cursor: pointer; }
+  .maquinas button { flex: 1 0 20%; }
+  .ecra button:hover { border-color: var(--ecra-letra); }
+  .ecra button:is([aria-checked=true], [aria-pressed=true]) { background: var(--ecra-letra); border-color: var(--ecra-letra); color: var(--ecra); }
+  .ecra button:disabled { opacity: .5; cursor: default; border-color: #577361; }
+  .chave, .compra { display: block; width: 100%; margin-top: 8px; }
+  .chave[aria-checked=true]::after { content: ": ligado"; }
+  .chave[aria-checked=false]::after { content: ": desligado"; }
   #crescer { flex: 2 !important; white-space: nowrap; }
   #tudo { flex: 1.6 !important; white-space: nowrap; }
   #reserva { height: 14px; margin: 12px 0 6px; border-radius: 4px; background: linear-gradient(#ffc448 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
@@ -164,7 +185,9 @@
     #jogo, #dica { left: 12px; top: 12px; }
     #abas { right: 12px; top: 12px; }
     #projetos { padding: 76px 16px 32px; }
-    #camara { left: 12px; right: 12px; bottom: 12px; width: auto; max-width: 480px; }
+    #camara { left: 12px; right: 12px; bottom: 12px; width: auto; max-width: 480px; max-height: 48vh; display: flex; flex-direction: column; gap: 8px; }
+    #camara .teclas { order: -1; margin: 0; }
+    #camara .ecra { flex: none; }
     #data { left: 12px; top: 72px; }
     #abas a { padding: 8px 12px; }
     .portico { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
@@ -272,19 +295,65 @@
   <p id="data" hidden></p>
   <div id="camara">
     <div class="ecra">
-      <h2>Armazém de tokens</h2>
+      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="underground" hidden>Underground</span></h2>
       <div id="reserva"></div>
-      <small id="autonomia"></small>
-      <dl>
-        <dt>Guardados</dt><dd id="guardados"></dd>
-        <dt>A cidade gasta</dt><dd id="gasto"></dd>
-        <dt>Blocos</dt><dd id="blocos"></dd>
-        <dt>Prédios</dt><dd id="predios"></dd>
-      </dl>
-      <small>1 bloco = 250 mil tokens</small>
+      <dl class="dinheiro"><dt id="dinheiro"></dt><dd id="saldo"></dd></dl>
+      <div data-lugar="cidade">
+        <dl class="servicos">
+          <dt>Luz</dt><dd class="nivel" id="n-luz"></dd>
+          <dt>Água</dt><dd class="nivel" id="n-agua"></dd>
+          <dt>Esgoto</dt><dd class="nivel" id="n-esgoto"></dd>
+          <dt>Humor</dt><dd class="nivel" id="n-humor"></dd>
+        </dl>
+        <small id="humor" role="status"></small>
+        <dl><dt>Blocos</dt><dd id="blocos"></dd><dt>Habitantes</dt><dd id="habitantes"></dd></dl>
+        <h3>Impostos</h3>
+        <div class="maquinas" id="impostos"><button value="0">Nenhuns</button><button value="1">Normais</button><button value="2">Altos</button></div>
+        <button class="compra" id="mais-cofre"></button>
+      </div>
+      <div data-lugar="luz" hidden>
+        <div class="nivel" id="serve-luz"></div>
+        <small id="estado-luz"></small>
+        <dl>
+          <dt>Serve</dt><dd id="produz-luz"></dd>
+          <dt>A cidade precisa</dt><dd id="precisa-luz"></dd>
+          <dt>Gasta</dt><dd id="gasta-luz"></dd>
+        </dl>
+        <h3>Turbinas</h3>
+        <div class="maquinas" id="maquinas-luz"></div>
+        <button class="chave" role="switch" aria-checked="true" id="auto-luz">Automático</button>
+        <button class="compra" id="comprar-luz"></button>
+      </div>
+      <div data-lugar="agua" hidden>
+        <div class="nivel" id="serve-agua"></div>
+        <small id="estado-agua"></small>
+        <dl>
+          <dt>Serve</dt><dd id="produz-agua"></dd>
+          <dt>A cidade precisa</dt><dd id="precisa-agua"></dd>
+          <dt>Gasta</dt><dd id="gasta-agua"></dd>
+        </dl>
+        <h3>Bombas</h3>
+        <div class="maquinas" id="maquinas-agua"></div>
+        <button class="chave" role="switch" aria-checked="true" id="auto-agua">Automático</button>
+        <button class="compra" id="comprar-agua"></button>
+      </div>
+      <div data-lugar="underground" hidden>
+        <div class="nivel" id="corre"></div>
+        <small id="estado-esgoto"></small>
+        <dl><dt>Entupimentos</dt><dd id="entupidos"></dd><dt>Minérios por apanhar hoje</dt><dd id="minerios"></dd></dl>
+        <button class="chave" role="switch" aria-checked="true" id="auto-esgoto">Equipa de limpeza</button>
+        <button class="compra" id="limpar">Limpar um entupimento</button>
+      </div>
     </div>
+    <div class="teclas" data-lugar="cidade">
+      <a href="#cidade/luz">Central elétrica</a><a href="#cidade/agua">Central de água</a>
+      <a class="larga" href="#cidade/underground">Ir para o underground</a>
+    </div>
+    <div class="teclas" data-lugar="luz" hidden><a href="#cidade">Sair da central</a></div>
+    <div class="teclas" data-lugar="agua" hidden><a href="#cidade">Sair da central</a></div>
+    <div class="teclas" data-lugar="underground" hidden><a href="#cidade">Voltar à superfície</a></div>
     <div class="teclas">
-      <button id="crescer">Ver crescer</button>
+      <button id="crescer" data-lugar="cidade">Ver crescer</button>
       <button id="perto" aria-label="Aproximar">+</button>
       <button id="longe" aria-label="Afastar">−</button>
       <button id="tudo">Ver tudo</button>

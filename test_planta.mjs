@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BLOCO, LADO, Planta, forma } from './planta.js'
+import { BLOCO, ESPECIAIS, LADO, Planta, forma } from './planta.js'
 
 const retrato = p => [...p.lotes].map(([k, l]) => [k, l.dono.nome, l.n])
 
@@ -24,12 +24,12 @@ test('crescer não muda o que já lá está, e recarregar dá a mesma cidade', (
   assert.deepEqual(retrato(novo), retrato(p))
 })
 
-test('os lotes não se sobrepõem e deixam livre o armazém e a central', () => {
+test('os lotes não se sobrepõem e deixam livre o cofre e as centrais', () => {
   const p = new Planta()
   p.construir(Array.from({ length: 40 }, (_, i) => ['d', `p${i}`, i % 2 > 0, BLOCO * (i * 37 % 900 + 1)]))
   const lotes = [...p.donos.values()].flatMap(d => d.lotes)
   assert.equal(lotes.length, p.lotes.size)
-  assert.ok(!p.lotes.has('0,0') && !p.lotes.has('1,0'))
+  for (const k in ESPECIAIS) assert.ok(!p.lotes.has(k))
 })
 
 test('nenhum bloco fica no ar nem fora do lote', () => {

@@ -1,0 +1,230 @@
+// A câmara municipal: liga a cidade, as centrais e o underground aos botões e guarda a economia no browser.
+
+import { Central } from './central.js'
+import { Cidade } from './cidade.js'
+import * as ec from './economia.js'
+import { Subsolo } from './subsolo.js'
+
+const NOMES = { luz: ['Turbina', 'turbina', 'turbinas'], agua: ['Bomba', 'bomba', 'bombas'] }
+const QUEIXAS = { luz: 'falta luz', agua: 'falta água', esgoto: 'o esgoto está entupido', impostos: 'os impostos estão altos' }
+
+export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento, ler, guardar }) {
+  const terreno = $('terreno'), etiqueta = $('etiqueta')
+  const cenas = { cidade: new Cidade(terreno, quieto), luz: new Central(terreno, quieto, 'luz'), agua: new Central(terreno, quieto, 'agua'), underground: new Subsolo(terreno, quieto) }
+  const { cidade } = cenas
+  const mil = n => Math.abs(n) < 1e6 ? `${numero(n / 1e3)} mil` : milhoes(n)
+  const lugar = () => cenas[location.hash.split('/')[1]] ? location.hash.split('/')[1] : 'cidade'
+  const cena = () => cenas[lugar()]
+  const hoje = () => new Date().toLocaleDateString('sv')
+  let dados = null, e = null, guardado = 0
+
+  // ------------------------------------------------ economia
+
+  const salvar = () => { guardado = Date.now(); if (e) guardar('cidade', e) }
+  function contas() {
+    if (!dados) return
+    const agora = Date.now(), inicio = { blocos: cidade.blocos, total: dados.total, agora }
+    e ??= ec.carregar(ler('cidade'), inicio)
+    ec.avancar(e, { agora, total: dados.total, blocos: cidade.blocos })
+    cidade.economia = e
+    cidade.razoes = ec.queixas(e)
+    for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
+    cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, minerios: ec.porMinar(e, hoje()), dia: hoje(), nivel: e.esgoto.nivel })
+    if (agora - guardado > 5000) salvar()
+  }
+  /** Qualquer coisa que se faça à cidade passa por aqui. */
+  function fazer(acao) {
+    if (!e) return
+    const r = acao(e)
+    contas()
+    salvar()
+    mostrar()
+    return r
+  }
+  addEventListener('storage', ev => { if (ev.key === 'cidade' && ev.newValue) e = null })      // outra janela mexeu
+  addEventListener('pagehide', salvar)
+
+  // ------------------------------------------------ painel
+
+  const texto = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t }
+  const barra = (id, v) => {
+    $(id).style.setProperty('--parte', v.toFixed(3))
+    $(id).dataset.estado = v > .93 ? 'bom' : v > .5 ? 'medio' : 'mau'
+  }
+  const interruptor = (b, on) => b.setAttribute('aria-checked', String(on))
+
+  function mostrar() {
+    if (!e) return
+    const onde = lugar()
+    for (const p of document.querySelectorAll('#camara [data-lugar]')) p.hidden = p.dataset.lugar !== onde
+    texto('dinheiro', `${numero(e.cofre / 1e6, 1)} M de ${milhoes(ec.cabem(e))}`)
+    barra('reserva', e.cofre / ec.cabem(e))
+    const ganho = e.saldo + dados.porMinuto
+    texto('saldo', e.cofre >= ec.cabem(e) * .999 ? 'Cofre cheio' : `${ganho < 0 ? '−' : '+'}${mil(Math.abs(ganho))} por minuto`)
+    if (onde === 'cidade') mostrarCidade()
+    else if (onde === 'underground') mostrarEsgoto()
+    else mostrarCentral(onde)
+  }
+
+  function mostrarCidade() {
+    const q = ec.queixas(e)
+    for (const [id, v] of [['n-luz', e.luz.nivel], ['n-agua', e.agua.nivel], ['n-esgoto', e.esgoto.nivel], ['n-humor', e.feliz]]) barra(id, v)
+    texto('humor', e.feliz > .9 ? 'As pessoas estão contentes' : `${e.feliz > .55 ? 'Há gente chateada' : 'As pessoas estão furiosas'}${q.length ? `: ${q.map(k => QUEIXAS[k]).join(' e ')}` : ', mas já está a passar'}`)
+    texto('blocos', numero(cidade.postos))
+    texto('habitantes', numero(ec.pessoas(cidade.blocos)))
+    for (const b of $('impostos').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.value === e.impostos))
+    const p = ec.preco(e, 'deposito')
+    texto('mais-cofre', `Aumentar o cofre (${milhoes(p)})`)
+    $('mais-cofre').disabled = e.cofre < p
+    $('data').hidden = !cidade.dia
+    if (cidade.dia) texto('data', diaPorExtenso(cidade.dia))
+  }
+
+  function mostrarCentral(t) {
+    const agora = new Date(), precisa = ec.procura(t, agora.getHours() + agora.getMinutes() / 60, cidade.blocos), c = e[t], nome = NOMES[t], lista = $(`maquinas-${t}`)
+    while (lista.children.length < c.ligadas.length) {
+      const b = elemento('button', lista.children.length + 1), i = lista.children.length
+      b.setAttribute('role', 'switch')
+      b.setAttribute('aria-label', `${nome[0]} ${i + 1}`)
+      b.addEventListener('click', () => fazer(x => ec.alternar(x, t, i)))
+      lista.append(b)
+    }
+    c.ligadas.forEach((l, i) => interruptor(lista.children[i], l))
+    interruptor($(`auto-${t}`), c.auto)
+    texto(`produz-${t}`, `${numero(ec.capacidade(e, t))} blocos`)
+    texto(`precisa-${t}`, `${numero(precisa)} blocos`)
+    texto(`gasta-${t}`, `${mil(ec.despesa(e, t))} por minuto`)
+    const serve = ec.capacidade(e, t) / Math.max(1, precisa)
+    barra(`serve-${t}`, Math.min(1, serve))
+    texto(`estado-${t}`, !e.cofre ? 'Não há tokens para pagar' : serve >= 1 ? ec.ligadas(e, t) - 1 >= precisa / ec.forca(e, t) ? 'Chega para todos, e há máquinas a mais' : 'Chega para todos' : c.ligadas.every(Boolean) ? `Não chega: faz falta mais uma ${nome[1]}` : `Não chega: liga mais ${nome[2]}`)
+    const p = ec.preco(e, t), b = $(`comprar-${t}`)
+    texto(b.id, `${c.ligadas.length < ec.MAQUINAS ? `Comprar ${nome[1]}` : `Melhorar as ${nome[2]}`} (${milhoes(p)})`)
+    b.disabled = e.cofre < p
+  }
+
+  function mostrarEsgoto() {
+    const n = e.esgoto.entupidos.length
+    barra('corre', e.esgoto.nivel)
+    texto('entupidos', n ? numero(n) : 'Nenhum')
+    texto('minerios', numero(ec.porMinar(e, hoje()).length))
+    texto('estado-esgoto', n > 7 ? 'Está a sair para a rua' : n > 2 ? 'Corre mal' : 'Corre bem')
+    interruptor($('auto-esgoto'), e.esgoto.auto)
+    $('limpar').disabled = !n
+  }
+
+  // ------------------------------------------------ botões
+
+  for (const t of ['luz', 'agua']) {
+    $(`auto-${t}`).addEventListener('click', () => fazer(x => { x[t].auto = !x[t].auto }))
+    $(`comprar-${t}`).addEventListener('click', () => fazer(x => ec.comprar(x, t)))
+  }
+  $('auto-esgoto').addEventListener('click', () => fazer(x => { x.esgoto.auto = !x.esgoto.auto }))
+  $('mais-cofre').addEventListener('click', () => fazer(x => ec.comprar(x, 'deposito')))
+  $('impostos').addEventListener('click', ev => { if (ev.target.value) fazer(x => { x.impostos = +ev.target.value }) })
+  const bater = o => { if (cenas.underground.bater(o)) fazer(x => o.tipo === 'lodo' ? ec.limpar(x, o.id) : ec.minar(x, hoje(), o.i)) }
+  $('limpar').addEventListener('click', () => { const o = cenas.underground.alvos.find(a => a.tipo === 'lodo'); if (o) { o.golpes = 9; bater(o) } })
+  $('crescer').addEventListener('click', () => cidade.crescer())
+  $('perto').addEventListener('click', () => cena().aproximar(1.4))
+  $('longe').addEventListener('click', () => cena().aproximar(1 / 1.4))
+  $('tudo').addEventListener('click', () => { cena().tudo = true; cena().enquadrar() })
+
+  // ------------------------------------------------ rato, dedos e teclas
+
+  function descrever({ o }) {
+    const onde = lugar()
+    if (onde === 'underground') return o.tipo === 'lodo' ? ['Entupimento', 'Clica 3 vezes para o partir'] : ['Minério de tokens', `Clica 3 vezes e ganhas ${mil(ec.MINERIO)}`]
+    if (onde !== 'cidade') return [`${NOMES[onde][0]} ${o + 1}`, e[onde].ligadas[o] ? 'Clica para desligar' : 'Clica para ligar']
+    if (o === 'cofre') return ['Cofre', 'O dinheiro da cidade são tokens']
+    if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
+    if (o === 'agua') return ['Central de água', 'Clica para entrar']
+    return [o.dono.nome, `${numero(o.dono.blocos)} ${o.dono.blocos === 1 ? 'bloco' : 'blocos'}${o.dono.lotes.length > 1 ? ` em ${o.dono.lotes.length} prédios` : ''}`]
+  }
+  function apontar(ev) {
+    const p = ev && e && cena().procurar(ev.offsetX, ev.offsetY)
+    etiqueta.hidden = !p
+    terreno.style.cursor = p && typeof p.o !== 'object' && p.o !== 'cofre' || p?.o.tipo ? 'pointer' : ''
+    if (!p) return
+    const [nome, resto] = descrever(p)
+    etiqueta.replaceChildren(elemento('strong', nome), resto)
+    const meia = etiqueta.offsetWidth / 2 + 8
+    etiqueta.style.left = `${Math.min(innerWidth - meia, Math.max(meia, p.x))}px`
+    etiqueta.style.top = `${Math.max(etiqueta.offsetHeight + 12, p.y - 10)}px`
+  }
+  function clicar(ev) {
+    const p = e && cena().procurar(ev.offsetX, ev.offsetY), onde = lugar()
+    if (!p) return
+    if (onde === 'underground') bater(p.o)
+    else if (onde !== 'cidade') fazer(x => ec.alternar(x, onde, p.o))
+    else if (p.o === 'luz' || p.o === 'agua') location.hash = `cidade/${p.o}`
+    apontar(ev)
+  }
+
+  const dedos = new Map()                                 // um dedo arrasta, dois aproximam
+  let andou = 0
+  terreno.addEventListener('pointerdown', ev => {
+    try { terreno.setPointerCapture(ev.pointerId) } catch {}
+    if (!dedos.size) andou = 0
+    dedos.set(ev.pointerId, [ev.offsetX, ev.offsetY])
+    if (dedos.size > 1) andou = 99
+  })
+  terreno.addEventListener('pointermove', ev => {
+    const antes = dedos.get(ev.pointerId)
+    if (!antes) return apontar(ev)
+    const agora = [ev.offsetX, ev.offsetY], outro = [...dedos].find(([id]) => id !== ev.pointerId)?.[1]
+    andou += Math.hypot(agora[0] - antes[0], agora[1] - antes[1])
+    if (andou < 5) return                                 // a mão treme: ainda é um clique
+    if (outro) {
+      const longe = p => Math.max(20, Math.hypot(p[0] - outro[0], p[1] - outro[1]))
+      cena().aproximar(longe(agora) / longe(antes), (agora[0] + outro[0]) / 2, (agora[1] + outro[1]) / 2)
+    } else cena().arrastar(agora[0] - antes[0], agora[1] - antes[1])
+    dedos.set(ev.pointerId, agora)
+    apontar(null)
+  })
+  terreno.addEventListener('pointerup', ev => { if (dedos.delete(ev.pointerId) && andou < 5) clicar(ev) })
+  terreno.addEventListener('pointercancel', ev => dedos.delete(ev.pointerId))
+  terreno.addEventListener('pointerleave', () => apontar(null))
+  terreno.addEventListener('wheel', ev => {
+    ev.preventDefault()
+    cena().aproximar(Math.exp(-Math.max(-60, Math.min(60, ev.deltaY * (ev.deltaMode ? 20 : 1))) * .004), ev.offsetX, ev.offsetY)
+    apontar(null)
+  }, { passive: false })
+  terreno.addEventListener('keydown', ev => {
+    const anda = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[ev.key], vezes = { '+': 1.25, '=': 1.25, '-': .8 }[ev.key]
+    if (ev.key === 'Escape' && lugar() !== 'cidade') location.hash = 'cidade'
+    if ((!anda && !vezes) || ev.ctrlKey || ev.metaKey || ev.altKey) return
+    ev.preventDefault()
+    anda ? cena().arrastar(...anda) : cena().aproximar(vezes)
+  })
+  new ResizeObserver(() => cena().medir()).observe(terreno)
+
+  // ------------------------------------------------ o que o painel principal usa
+
+  let pintado = 0, contado = 0
+  return {
+    set agora(f) { cidade.agora = f },
+    dados(d) {
+      dados = d
+      cidade.dados(d, e)
+      if (quieto) cidade.acabar()
+      contas()
+      mostrar()
+    },
+    entrar() {
+      apontar(null)
+      cena().medir()
+      mostrar()
+      const onde = lugar()
+      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Usa as setas para andar, + e − para aproximar e afastar.')
+      if (!quieto) terreno.animate([{ opacity: 0, transform: onde === 'underground' ? 'translateY(12%)' : 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' })
+    },
+    quadro(dt, agora) {
+      if (!e) return
+      if (agora - contado > (cidade.dia ? 60 : 500)) { contado = agora; contas(); mostrar() }
+      const c = cena()
+      if (!quieto) c.andar(dt)
+      if (quieto && !c.mudou && agora - pintado < 500) return
+      c.desenhar()
+      pintado = agora
+    },
+  }
+}

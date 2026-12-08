@@ -49,22 +49,37 @@ city they become the **Bairro antigo** (old quarter).
 
 ## City
 
-The **Cidade** tab is a city built from your tokens. Each small block is 250,000 tokens, and
-each project has its own buildings. When Claude is working, new blocks come down while you
-watch.
+The **Cidade** tab is a city built from your tokens, in the style of Minecraft. Each block
+is 250,000 tokens, and each project has its own buildings. When Claude is working, new
+blocks fly out of the vault and land while you watch. **Ver crescer** builds the whole city
+again from your first day.
 
 ![The token city at dusk, with made-up projects](docs/cidade.jpg)
 
-- **Storage tank:** fills with tokens as Claude uses them. It holds enough for ten hours of
-  light.
-- **Power station:** spends 5 tokens per block per minute to light the city. If the tank
-  runs out, the city goes dark and people carry torches.
-- **Ver crescer:** builds the whole city again from your first day.
+Tokens are also the city's money. The vault fills when Claude uses tokens and when people
+pay taxes, and it pays for three services:
 
-Drag to move, and scroll or pinch to zoom. The arrow keys, + and − also work. Point at a
-building to see its project.
+- **Power station:** click it to go inside and turn the turbines on and off. The city needs
+  more light in the evening.
+- **Water station:** the same, with pumps. The city needs more water in the morning and at
+  dinner time.
+- **Sewer:** choose **Ir para o underground**. Pipes get blocked over time, and you can
+  break the blockages yourself or leave them to the cleaning crew. There is also token ore
+  to mine, 14 blocks a day.
 
-The electricity is only part of the game. It does not use any real tokens.
+![Inside the power station](docs/central.jpg)
+
+![The sewers under the city](docs/underground.jpg)
+
+If something is missing, or taxes are high, people get angry and protest in the centre. The
+stations and the cleaning crew start on automatic, so the city looks after itself while the
+vault has tokens. As it grows, you need to buy more machines.
+
+Drag to move, and scroll or pinch to zoom. The arrow keys, + and − also work, and Esc takes
+you back to the surface.
+
+This is only a game: running the city does not use any real tokens. Its state is saved in
+your browser.
 
 ## Driving
 
@@ -107,7 +122,7 @@ systemctl --user enable --now odometro
 
 ```
 python3 -m unittest
-node --test test_conducao.mjs test_planta.mjs
+node --test test_*.mjs
 ```
 
 ## License

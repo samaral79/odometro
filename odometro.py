@@ -19,20 +19,13 @@ PORTA = 7777
 AQUI = Path(__file__).resolve().parent
 CASA = Path.home()
 JANELA = 5 * 60  # segundos usados para as velocidades
-# A cidade: cada bloco são 250 mil tokens e gasta 5 por minuto em eletricidade.
-BLOCO = 250_000
-GASTO_POR_BLOCO = 5
-AUTONOMIA = 10 * 60  # minutos de luz que cabem no armazém
 # Pastas que guardam projetos, mas não são um projeto.
 ARMARIOS = {"projects", "projetos", "documents", "documentos", "downloads", "transferências", "desktop",
             "code", "dev", "src", "repos", "git", "github", "workspace"}
 PAGINAS = {
     "/": ("index.html", "text/html; charset=utf-8"),
-    "/estrada.js": ("estrada.js", "text/javascript; charset=utf-8"),
-    "/painel.js": ("painel.js", "text/javascript; charset=utf-8"),
-    "/conducao.js": ("conducao.js", "text/javascript; charset=utf-8"),
-    "/cidade.js": ("cidade.js", "text/javascript; charset=utf-8"),
-    "/planta.js": ("planta.js", "text/javascript; charset=utf-8"),
+    **{f"/{f}.js": (f"{f}.js", "text/javascript; charset=utf-8") for f in (
+        "painel", "estrada", "conducao", "camara", "economia", "planta", "blocos", "cidade", "central", "subsolo")},
 }
 
 
@@ -91,7 +84,6 @@ class Contador:
         self.sessoes = {}                       # ficheiro de sessão -> primeiro dia
         self.recentes = deque()                 # (instante, tokens, escritos, sessão, conversa, projeto)
         self.conversas = defaultdict(dict)      # conversa -> projeto ou None -> dia -> tokens
-        self.minutos = Counter()                # minuto -> tokens, só do que ainda pode estar no armazém
         self.titulos = {}                       # conversa -> (foi o utilizador a escolher, título)
 
     def ler(self, agora):
@@ -156,21 +148,7 @@ class Contador:
             self.sessoes[sessao] = min(self.sessoes.get(sessao, dia), dia)
         if instante > agora - JANELA:
             self.recentes.append((instante, tokens, escritos, d.get("sessionId"), conversa, onde))
-        if instante > agora - 2 * AUTONOMIA * 60:
-            self.minutos[int(instante // 60)] += tokens
         self.conversas[conversa].setdefault(onde, Counter())[dia] += tokens
-
-    def energia(self, agora, total):
-        """O armazém enche com os tokens que chegam e esvazia com a luz da cidade."""
-        gasto = max(1, total / BLOCO) * GASTO_POR_BLOCO
-        cabem, guardados, antes = gasto * AUTONOMIA, 0, 0
-        for minuto in [m for m in self.minutos if m < agora / 60 - 2 * AUTONOMIA]:
-            del self.minutos[minuto]
-        for minuto, tokens in sorted(self.minutos.items()):
-            guardados = min(cabem, max(0, guardados - gasto * (minuto - antes)) + tokens)
-            antes = minuto
-        guardados = max(0, guardados - gasto * max(0, agora / 60 - antes))
-        return {"guardados": round(guardados), "cabem": round(cabem), "gasto": round(gasto)}
 
     def por_projeto(self):
         """(projetos, conversas sem projeto, obras). As obras são [dia, nome, solta, tokens], por ordem."""
@@ -223,7 +201,6 @@ class Contador:
             sessoes = (c.get("totalSessions") or 0) + sum(d > ate for d in self.sessoes.values())
             recentes = list(self.recentes)
             projetos, soltas, obras = self.por_projeto()
-            energia = self.energia(agora, sum(modelos.values()))
         dias = {d: n for d, n in sorted(dias.items()) if n}
         atual, maior = sequencias(dias, hoje)
         minutos = JANELA / 60
@@ -247,7 +224,6 @@ class Contador:
             "projetos": projetos,
             "soltas": soltas,
             "obras": [[*o, n] for o, n in sorted(obras.items()) if n],
-            "energia": energia,
         }
 
 
