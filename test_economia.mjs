@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as ec from './economia.js'
 
-const B = 20_000, T = 1e9, MIN = 6e4
+const B = 20_000, GENTE = B / 4, T = 1e9, MIN = 6e4
 const inicio = { blocos: B, total: T, agora: 0 }
 const forte = () => { const e = ec.nova(inicio); e.luz.graus = [3, 3, 3]; e.agua.graus = [3, 3, 3]; return e }
 const correr = (e, minutos, { porMinuto = 0, hora = 21, passo = 1 / 60 } = {}) => {
@@ -25,8 +25,8 @@ test('no nível 1 chega de dia, mas falta nas horas de ponta até se melhorar', 
   assert.ok(e.feliz > .95)
   correr(e, 3, { hora: 21 })
   assert.equal(ec.queixas(e)[0], 'luz')
-  while (ec.maximo(e, 'luz') < B) { e.cofre = 1e9; assert.ok(ec.melhorar(e, 'luz', e.luz.graus.indexOf(Math.min(...e.luz.graus)))) }
-  while (ec.maximo(e, 'agua') < B) { e.cofre = 1e9; assert.ok(ec.melhorar(e, 'agua', 0)) }
+  while (ec.maximo(e, 'luz') < GENTE) { e.cofre = 1e9; assert.ok(ec.melhorar(e, 'luz', e.luz.graus.indexOf(Math.min(...e.luz.graus)))) }
+  while (ec.maximo(e, 'agua') < GENTE) { e.cofre = 1e9; assert.ok(ec.melhorar(e, 'agua', 0)) }
   correr(e, 3, { hora: 21 })
   assert.ok(e.feliz > .95)
 })
@@ -35,7 +35,7 @@ test('se a cidade cresce, precisa de mais', () => {
   const e = forte()
   for (const tipo of ['luz', 'agua']) {
     assert.equal(ec.procura(tipo, 21, 2 * B), 2 * ec.procura(tipo, 21, B))
-    assert.equal(ec.chegaPara(e, tipo, B, 400), (ec.maximo(e, tipo) - B) / 400)
+    assert.equal(ec.chegaPara(e, tipo, B, 400), (ec.maximo(e, tipo) - GENTE) / 100)
     assert.equal(ec.chegaPara(e, tipo, 2 * B, 400), 0)
   }
 })
@@ -99,13 +99,64 @@ test('cada nível dá mais força e custa mais', () => {
   }
 })
 
-test('a cidade guardada na versão antiga passa a três máquinas e devolve o dinheiro', () => {
-  const velha = { ...ec.nova(inicio), v: 1, cofre: 10e6, luz: { ligadas: Array(7).fill(true), melhorias: 0, auto: false, nivel: 1 }, agua: { ligadas: Array(5).fill(true), melhorias: 0, auto: true, nivel: 1 } }
-  const e = ec.carregar(structuredClone(velha), inicio)
-  assert.equal(e.v, 2)
-  assert.equal(e.cofre, 10e6 + 40e6)                      // tinha comprado uma turbina
-  assert.deepEqual(e.luz.graus, [1, 1, 1])
-  assert.equal(ec.carregar(e, inicio), e)
+test('a sala aumenta e passa a haver lugar para mais máquinas', () => {
+  const e = ec.nova(inicio)
+  e.cofre = 1e12
+  assert.equal(ec.comprarMaquina(e, 'luz'), false)        // a sala está cheia
+  for (let fila = 2; fila <= ec.SALA_MAXIMA; fila++) {
+    assert.ok(ec.aumentarSala(e, 'luz'))
+    for (let i = 0; i < ec.FILA; i++) { const antes = ec.maximo(e, 'luz'); assert.ok(ec.comprarMaquina(e, 'luz')); assert.ok(ec.maximo(e, 'luz') > antes) }
+    assert.equal(ec.comprarMaquina(e, 'luz'), false)
+  }
+  assert.equal(ec.aumentarSala(e, 'luz'), false)
+  assert.equal(e.luz.graus.length, 12)
+  assert.equal(e.luz.ligadas.length, 12)
+  assert.equal(e.agua.graus.length, 3)
+  e.cofre = 0
+  assert.equal(ec.aumentarSala(e, 'agua'), false)
+  assert.equal(ec.carregar(structuredClone(e), inicio).luz.graus.length, 12)
+})
+
+test('as casas novas enchem-se de gente, que paga impostos e precisa de luz', () => {
+  const e = forte()
+  e.luz.graus = e.agua.graus = [6, 6, 6]
+  e.cofre = 1e9
+  for (let i = 0; i < 10; i++) assert.ok(ec.construirCasa(e))
+  assert.equal(ec.lugares(e, B), GENTE + 10 * ec.POR_CASA)
+  assert.equal(e.moradores, GENTE)
+  correr(e, 90, { hora: 14, passo: .5 })
+  assert.ok(e.moradores > GENTE + 1400, `${e.moradores}`)
+  assert.ok(ec.procura('luz', 14, e.moradores) > ec.procura('luz', 14, GENTE))
+})
+
+test('numa cidade má as pessoas vão-se embora, e voltam quando melhora', () => {
+  const e = forte()
+  e.agua.auto = false
+  e.agua.ligadas = [false, false, false]
+  correr(e, 60, { passo: .5, porMinuto: 2e5 })
+  const ficaram = e.moradores
+  assert.ok(ficaram < GENTE * .6, `${ficaram}`)
+  e.agua.auto = true
+  correr(e, 60, { passo: .5, porMinuto: 2e5 })
+  assert.ok(e.moradores > GENTE * .97)
+})
+
+test('com impostos normais e bom serviço, a cidade não dá prejuízo de dia', () => {
+  const e = forte()
+  correr(e, 3, { hora: 14 })
+  assert.ok(e.saldo > 0, `${e.saldo}`)
+})
+
+test('as cidades guardadas por versões antigas são convertidas', () => {
+  const { casas, moradores, ...resto } = ec.nova(inicio)
+  const v1 = { ...resto, v: 1, cofre: 10e6, luz: { ligadas: Array(7).fill(true), melhorias: 0, auto: false, nivel: 1 }, agua: { ligadas: Array(5).fill(true), melhorias: 0, auto: true, nivel: 1 } }
+  const a = ec.carregar(structuredClone(v1), inicio)
+  assert.equal(a.cofre, 10e6 + 40e6)                      // tinha comprado uma turbina
+  assert.deepEqual([a.v, a.luz.graus, a.moradores], [3, [1, 1, 1], GENTE])
+  const v2 = { ...resto, v: 2, cofre: 5e6, luz: { base: 4000, ligadas: [true, true, false], graus: [2, 5, 1], auto: true, nivel: 1 }, agua: { base: 4000, ligadas: [true, true, true], graus: [1, 1, 1], auto: true, nivel: 1 } }
+  const b = ec.carregar(structuredClone(v2), inicio)
+  assert.deepEqual([b.v, b.cofre, b.luz.graus, b.luz.base, b.luz.sala, b.casas], [3, 5e6, [2, 5, 1], 1000, 1, 0])
+  for (const e of [a, b]) assert.equal(ec.carregar(e, inicio), e)
 })
 
 test('o esgoto entope sem equipa, e limpa-se à mão', () => {

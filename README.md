@@ -59,8 +59,8 @@ again from your first day.
 Tokens are also the city's money. The vault fills when Claude uses tokens and when people
 pay taxes, and it pays for three services:
 
-- **Power station:** click it to go inside. It has three turbines, which you can turn on and
-  off or upgrade. The city needs more light in the evening.
+- **Power station:** click it to go inside. It starts with three turbines, which you can turn on
+  and off or upgrade. The city needs more light in the evening.
 - **Water station:** the same, with pumps. The city needs more water in the morning and at
   dinner time.
 - **Sewer:** choose **Ir para o underground**. Pipes get blocked over time, and you can
@@ -72,12 +72,14 @@ pay taxes, and it pays for three services:
 ![The sewers under the city](docs/underground.jpg)
 
 Machines start at level 1, made of wood, and go through stone, iron, gold and diamond. Each
-level serves more blocks and costs more. At first they are enough for the day but not for
-the busiest hours.
+level serves more people and costs more. At first they are enough for the day but not for
+the busiest hours. When you need more machines, make the room bigger: each station can have
+up to 12.
 
-The city grows by one block for every 250,000 tokens Claude uses, and every block needs
-light and water. The panel shows how fast it is growing and when your machines will no
-longer be enough.
+The population grows in two ways. The city gets one block for every 250,000 tokens Claude
+uses, and every four blocks have room for one person. You can also build wooden houses with
+the city's money, for 150 people each. People move in while the city is a good place to
+live, and leave if it is not. They pay taxes, but they also need light and water.
 
 If something is missing, or taxes are high, people get angry and protest in the centre.
 Automatic mode turns machines on and off for you, but upgrades are up to you.

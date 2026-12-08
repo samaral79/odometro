@@ -29,7 +29,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     cidade.economia = e
     cidade.razoes = ec.queixas(e)
     cidade.letreiro = `${numero(Math.floor(e.cofre / 1e5) / 10, 1)} M`
-    for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, graus: e[t].graus, pode: e[t].graus.map((_, i) => e.cofre >= ec.precoNivel(e, t, i)), nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
+    for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, graus: e[t].graus, sala: e[t].sala, nova: ec.haLugar(e, t) ? { texto: milhoes(ec.precoMaquina(e, t)), pode: e.cofre >= ec.precoMaquina(e, t) } : null, pode: e[t].graus.map((_, i) => e.cofre >= ec.precoNivel(e, t, i)), nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
     cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, minerios: ec.porMinar(e, hoje()), dia: hoje(), nivel: e.esgoto.nivel })
     if (agora - guardado > 5000) salvar()
   }
@@ -38,6 +38,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (!e) return
     const r = acao(e)
     contas()
+    cidade.povoar()
     salvar()
     mostrar()
     return r
@@ -73,12 +74,17 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     for (const [id, v] of [['n-luz', e.luz.nivel], ['n-agua', e.agua.nivel], ['n-esgoto', e.esgoto.nivel], ['n-humor', e.feliz]]) barra(id, v)
     texto('humor', e.feliz > .9 ? 'As pessoas estão contentes' : `${e.feliz > .55 ? 'Há gente chateada' : 'As pessoas estão furiosas'}${q.length ? `: ${q.map(k => QUEIXAS[k]).join(' e ')}` : ', mas já está a passar'}`)
     texto('blocos', numero(cidade.postos))
-    texto('habitantes', numero(ec.pessoas(cidade.blocos)))
+    const cabe = ec.lugares(e, cidade.blocos), ha = Math.round(e.moradores)
+    texto('habitantes', `${numero(ha)} de ${numero(cabe)}`)
+    texto('mudancas', e.feliz < .78 && ha > cabe * .22 ? 'Há pessoas a ir-se embora' : cabe - ha > 5 ? 'Estão a chegar pessoas novas' : 'Está cheia: constrói casas para vir mais gente')
+    const casa = ec.precoCasa(e)
+    texto('mais-casa', `Construir casa para ${ec.POR_CASA} (${milhoes(casa)})`)
+    $('mais-casa').disabled = e.cofre < casa
     for (const b of $('impostos').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.value === e.impostos))
     const porDia = crescimento()
-    texto('cresce', porDia ? `${numero(porDia)} por dia` : 'Ainda não se sabe')
+    texto('cresce', porDia ? `${numero(porDia)} blocos por dia` : 'Ainda não se sabe')
     const aviso = ['luz', 'agua'].map(t => [t, ec.chegaPara(e, t, cidade.blocos, porDia)]).sort((a, b) => a[1] - b[1])[0]
-    const que = aviso[0] === 'luz' ? 'luz' : 'água', faltam = ['luz', 'agua'].every(t => ec.maximo(e, t) < cidade.blocos)
+    const que = aviso[0] === 'luz' ? 'luz' : 'água', faltam = ['luz', 'agua'].every(t => ec.maximo(e, t) < cabe)
     texto('previsao', faltam ? 'A luz e a água não chegam nas horas de ponta. Melhora as centrais.' : aviso[1] === 0 ? `A ${que} não chega nas horas de ponta. Melhora a central.` : aviso[1] < 60 ? `A ${que} chega para mais ${aviso[1] < 2 ? '1 dia' : `${Math.floor(aviso[1])} dias`} de crescimento.` : 'A luz e a água chegam para muito tempo.')
     const p = ec.precoCofre(e)
     texto('mais-cofre', `Aumentar o cofre (${milhoes(p)})`)
@@ -98,12 +104,25 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     return Math.round(antes.filter(([d]) => d >= inicio).reduce((s, [, n]) => s + n, 0) / 250e3 / dias)
   }
 
+  /** No painel, cada máquina tem o seu interruptor e o seu botão de melhorar. */
+  function linhaDe(t, i) {
+    const linha = elemento('div'), liga = elemento('button'), sobe = elemento('button')
+    liga.setAttribute('role', 'switch')
+    liga.setAttribute('aria-label', `${NOMES[t][0]} ${i + 1}`)
+    liga.addEventListener('click', () => fazer(x => ec.alternar(x, t, i)))
+    sobe.addEventListener('click', () => fazer(x => ec.melhorar(x, t, i)))
+    linha.append(elemento('p'), liga, sobe)
+    return linha
+  }
+
   function mostrarCentral(t) {
-    const agora = new Date(), precisa = ec.procura(t, agora.getHours() + agora.getMinutes() / 60, cidade.blocos), c = e[t], nome = NOMES[t], lista = $(`maquinas-${t}`)
-    const todas = ec.maximo(e, t), ha = ec.capacidade(e, t)
+    const agora = new Date(), precisa = ec.procura(t, agora.getHours() + agora.getMinutes() / 60, e.moradores), c = e[t], nome = NOMES[t], lista = $(`maquinas-${t}`)
+    const todas = ec.maximo(e, t), ha = ec.capacidade(e, t), ponta = Math.round(e.moradores)
+    while (lista.children.length > c.graus.length) lista.lastChild.remove()
+    while (lista.children.length < c.graus.length) lista.append(linhaDe(t, lista.children.length))
     c.graus.forEach((grau, i) => {
       const [, liga, sobe] = lista.children[i].children, p = ec.precoNivel(e, t, i)
-      const titulo = `${nome[0]} ${i + 1}, nível ${grau}`, resto = `De ${material(grau).nome}, serve ${numero(ec.forca(e, t, i))} blocos`
+      const titulo = `${nome[0]} ${i + 1}, nível ${grau}`, resto = `De ${material(grau).nome}, serve ${numero(ec.forca(e, t, i))} pessoas`
       if (lista.children[i].dataset.texto !== titulo + resto) {
         lista.children[i].dataset.texto = titulo + resto
         lista.children[i].children[0].replaceChildren(elemento('strong', titulo), elemento('small', resto))
@@ -116,13 +135,16 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     })
     interruptor($(`auto-${t}`), c.auto)
     texto(`produz-${t}`, `${numero(ha)} de ${numero(todas)}`)
-    texto(`precisa-${t}`, `${numero(precisa)} blocos`)
-    texto(`ponta-${t}`, `${numero(cidade.blocos)} blocos`)
+    texto(`precisa-${t}`, `${numero(precisa)} pessoas`)
+    texto(`ponta-${t}`, `${numero(ponta)} pessoas`)
     texto(`gasta-${t}`, `${mil(ec.despesa(e, t))} por minuto`)
+    const lugar = ec.haLugar(e, t), custa = lugar ? ec.precoMaquina(e, t) : ec.precoSala(e, t), b = $(`aumentar-${t}`), cheia = !lugar && c.sala >= ec.SALA_MAXIMA
+    texto(b.id, cheia ? 'A sala já está no máximo' : lugar ? `Comprar ${nome[1]} (${milhoes(custa)})` : `Aumentar a sala (${milhoes(custa)})`)
+    b.disabled = cheia || e.cofre < custa
     barra(`serve-${t}`, Math.min(1, ha / Math.max(1, precisa)))
     texto(`estado-${t}`, !e.cofre ? 'Não há tokens para pagar'
       : ha < precisa ? c.ligadas.every(Boolean) ? `Não chega: melhora uma ${nome[1]}` : `Não chega: liga mais ${nome[2]}`
-      : todas < cidade.blocos ? `Agora chega, mas ${t === 'luz' ? 'à noite' : 'de manhã e ao jantar'} vão faltar ${numero(cidade.blocos - todas)}` : 'Chega para todos, mesmo nas horas de ponta')
+      : todas < ponta ? `Agora chega, mas ${t === 'luz' ? 'à noite' : 'de manhã e ao jantar'} não dá para ${numero(ponta - todas)} pessoas` : 'Chega para todos, mesmo nas horas de ponta')
   }
 
   function mostrarEsgoto() {
@@ -139,17 +161,10 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
 
   for (const t of ['luz', 'agua']) {
     $(`auto-${t}`).addEventListener('click', () => fazer(x => { x[t].auto = !x[t].auto }))
-    for (let i = 0; i < ec.MAQUINAS; i++) {
-      const li = elemento('div'), liga = elemento('button'), sobe = elemento('button')
-      liga.setAttribute('role', 'switch')
-      liga.setAttribute('aria-label', `${NOMES[t][0]} ${i + 1}`)
-      liga.addEventListener('click', () => fazer(x => ec.alternar(x, t, i)))
-      sobe.addEventListener('click', () => fazer(x => ec.melhorar(x, t, i)))
-      li.append(elemento('p'), liga, sobe)
-      $(`maquinas-${t}`).append(li)
-    }
+    $(`aumentar-${t}`).addEventListener('click', () => fazer(x => ec.haLugar(x, t) ? ec.comprarMaquina(x, t) : ec.aumentarSala(x, t)))
   }
   $('auto-esgoto').addEventListener('click', () => fazer(x => { x.esgoto.auto = !x.esgoto.auto }))
+  $('mais-casa').addEventListener('click', () => fazer(ec.construirCasa))
   $('mais-cofre').addEventListener('click', () => fazer(ec.aumentarCofre))
   $('impostos').addEventListener('click', ev => { if (ev.target.value) fazer(x => { x.impostos = +ev.target.value }) })
   const bater = o => { if (cenas.underground.bater(o)) fazer(x => o.tipo === 'lodo' ? ec.limpar(x, o.id) : ec.minar(x, hoje(), o.i)) }
@@ -161,9 +176,10 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
 
   // ------------------------------------------------ rato, dedos e teclas
 
-  function descrever({ o, melhorar }) {
+  function descrever({ o, melhorar, comprar }) {
     const onde = lugar()
     if (onde === 'underground') return o.tipo === 'lodo' ? ['Entupimento', 'Clica 3 vezes para o partir'] : ['Minério de tokens', `Clica 3 vezes e ganhas ${mil(ec.MINERIO)}`]
+    if (comprar) return [`Comprar ${NOMES[onde][1]}`, `Custa ${milhoes(ec.precoMaquina(e, onde))}${e.cofre < ec.precoMaquina(e, onde) ? ' e ainda não tens' : ''}`]
     if (melhorar) {
       const grau = e[onde].graus[o] + 1, p = ec.precoNivel(e, onde, o)
       return [`Melhorar para o nível ${grau}`, `${material(grau).nome[0].toUpperCase()}${material(grau).nome.slice(1)}, custa ${milhoes(p)}${e.cofre < p ? ' e ainda não tens' : ''}`]
@@ -172,6 +188,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (o === 'cofre') return ['Cofre', `${numero(Math.floor(e.cofre))} tokens, cabem ${milhoes(ec.cabem(e))}`]
     if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
     if (o === 'agua') return ['Central de água', 'Clica para entrar']
+    if (o.casas) return ['Bairro de casas', `${o.casas} ${o.casas === 1 ? 'casa' : 'casas'} para ${numero(o.casas * ec.POR_CASA)} pessoas`]
     return [o.dono.nome, `${numero(o.dono.blocos)} ${o.dono.blocos === 1 ? 'bloco' : 'blocos'}${o.dono.lotes.length > 1 ? ` em ${o.dono.lotes.length} prédios` : ''}`]
   }
   function apontar(ev) {
@@ -189,7 +206,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     const p = e && cena().procurar(ev.offsetX, ev.offsetY), onde = lugar()
     if (!p) return
     if (onde === 'underground') bater(p.o)
-    else if (onde !== 'cidade') fazer(x => p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
+    else if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
     else if (p.o === 'luz' || p.o === 'agua') location.hash = `cidade/${p.o}`
     apontar(ev)
   }
@@ -242,6 +259,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       cidade.dados(d, e)
       if (quieto) cidade.acabar()
       contas()
+      cidade.povoar()
       mostrar()
     },
     entrar() {

@@ -6,6 +6,7 @@ import { ESPECIAIS, LADO, PASSO, Planta, RUA, acaso, chave, sementeDe } from './
 
 const CARROS = [[200, 48, 40], [232, 232, 228], [44, 96, 160], [240, 184, 48], [60, 66, 72]]
 const ALTURAS = { cofre: 16, luz: 11, agua: 12 }
+const CASAS = 4                                           // por bairro
 const CRESCER = 13                                        // segundos para ver a cidade toda a crescer
 const suave = t => t * t * (3 - 2 * t)
 const ressalto = t => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2     // passa um pouco do sítio e volta
@@ -71,6 +72,7 @@ export class Cidade extends Mundo {
     this.ritmo = porMinuto
     this.ativos = new Set([...projetos.filter(p => p.aAndar).map(p => `false${p.nome}`), ...soltas.filter(p => p.aAndar).map(p => `true${p.nome}`)])
     if (this.planta.lotes.size !== lotes || !this.ordem.length) this.urbanizar()
+    else this.povoar()
     if (primeira) this.crescer()
   }
 
@@ -103,23 +105,54 @@ export class Cidade extends Mundo {
       const [gx, gy] = k.split(',').map(Number)
       for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) {
         const v = chave(gx + a, gy + b)
-        if (!this.celulas.has(v)) this.celulas.set(v, { gx: gx + a, gy: gy + b, k: v, gente: [], sorte: Math.abs(sementeDe(v)), especial: ESPECIAIS[v], nasce: this.tempo })
+        if (!this.celulas.has(v)) this.celulas.set(v, this.terreno(gx + a, gy + b))
       }
     }
     for (const [k, c] of this.celulas) {
       c.lote = lotes.get(k)
       if (c.lote && c.lote.feitos === undefined) Object.assign(c.lote, { feitos: 0, lancados: 0, sujo: true, salto: 0, voando: 0, sorte: ruido(c.gx, c.gy, 3, 7) })
     }
+    this.alojar()
     this.ordem = [...this.celulas.values()].sort((a, b) => a.gx + a.gy - b.gx - b.gy || a.gx - b.gx)
-    const ruas = this.ordem.filter(c => c.lote || c.especial), uma = () => ruas[Math.floor(Math.random() * ruas.length)]
-    for (const n = Math.min(150, 24 + Math.round(this.blocos / 170)); this.gente.length < n;) {
+    this.povoar()
+    if (!this.mexida) this.enquadrar()
+  }
+
+  /** Espalha as casas compradas no jogo pelos jardins mais perto do centro. Se faltar espaço, o terreno aumenta. */
+  alojar() {
+    const casas = this.economia?.casas ?? 0, bairros = Math.ceil(casas / CASAS), livres = () => [...this.celulas.values()].filter(c => !c.lote && !c.especial)
+    while (livres().length < bairros + 8) for (const { gx, gy } of [...this.celulas.values()]) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const v = chave(gx + a, gy + b)
+      if (!this.celulas.has(v)) this.celulas.set(v, this.terreno(gx + a, gy + b))
+    }
+    for (const c of this.celulas.values()) c.antes = c.casas ?? 0
+    for (const c of this.celulas.values()) c.casas = 0
+    livres().sort((a, b) => Math.hypot(a.gx, a.gy) - Math.hypot(b.gx, b.gy) || a.gx - b.gx || a.gy - b.gy).slice(0, bairros)
+      .forEach((c, i) => { c.casas = Math.min(CASAS, casas - i * CASAS) })
+    if (this.casas !== undefined && casas > this.casas) for (const c of this.celulas.values()) {
+      if (c.casas <= c.antes) continue
+      c.salto = 1
+      this.pulverizar(c.gx * PASSO + 6.5, c.gy * PASSO + 6.5, 1, [176, 136, 84], 40, 1.6)
+    }
+    this.casas = casas
+  }
+
+  terreno(gx, gy) { const k = chave(gx, gy); return { gx, gy, k, gente: [], sorte: Math.abs(sementeDe(k)), especial: ESPECIAIS[k], nasce: this.tempo } }
+
+  /** Há mais gente na rua quando a cidade tem mais moradores. */
+  povoar() {
+    if ((this.economia?.casas ?? 0) !== this.casas) return this.urbanizar()
+    const moradores = this.economia?.moradores ?? this.blocos / 4
+    const ruas = this.ordem.filter(c => c.lote || c.especial || c.casas), uma = () => ruas[Math.floor(Math.random() * ruas.length)]
+    const n = Math.min(170, 10 + Math.round(moradores / 37))
+    this.gente.length = Math.min(this.gente.length, n)
+    while (this.gente.length < n) {
       this.gente.push(largarEm(this.nascer({ faixa: Math.random() < .5 ? .35 : RUA - .35, obreiro: Math.random() < .14 }), uma()))
     }
     for (const n = Math.min(34, 4 + Math.round(this.blocos / 900)); this.carros.length < n;) {
       const faixa = Math.random() < .5 ? 1 : 2
       this.carros.push(largarEm({ eixo: Math.random() < .5 ? 'x' : 'y', faixa, sentido: faixa === 1 ? 1 : -1, v: 3 + Math.random() * 2, cor: CARROS[Math.floor(Math.random() * CARROS.length)], carro: true }, uma()))
     }
-    if (!this.mexida) this.enquadrar()
   }
 
   limites() {
@@ -136,12 +169,12 @@ export class Cidade extends Mundo {
   procurar(px, py) {
     px *= this.nitidez; py *= this.nitidez
     for (let i = this.ordem.length - 1; i >= 0; i--) {
-      const { gx, gy, lote, especial } = this.ordem[i]
-      if (!especial && !lote?.feitos) continue
-      const alto = especial ? ALTURAS[especial] : lote.forma[lote.feitos - 1][2] + 1, x = gx * PASSO + RUA, y = gy * PASSO + RUA
+      const { gx, gy, lote, especial, casas } = this.ordem[i]
+      if (!especial && !lote?.feitos && !casas) continue
+      const alto = especial ? ALTURAS[especial] : casas ? 4 : lote.forma[lote.feitos - 1][2] + 1, x = gx * PASSO + RUA, y = gy * PASSO + RUA
       if (!this.dentro(px, py, x, y, 0, LADO, LADO, alto)) continue
       const [a, b] = this.ponto(x, y, alto)
-      return { o: especial || lote, x: a / this.nitidez, y: b / this.nitidez }
+      return { o: especial || (casas ? { casas } : lote), x: a / this.nitidez, y: b / this.nitidez }
     }
     return null
   }
@@ -165,6 +198,7 @@ export class Cidade extends Mundo {
       this.relogio += dt
       const ate = Math.min(historia.length, Math.ceil(historia.length * suave(Math.min(1, this.relogio / CRESCER))))
       while (this.postos < ate) this.lancar()
+      if (this.postos === historia.length) for (const c of this.celulas.values()) if (c.nasce === Infinity) c.nasce = this.tempo + Math.random() * .5
       if (this.postos === historia.length && !this.voos.length) this.crescendo = false
     } else if (faltam && (this.porCair -= dt) <= 0) {     // ao vivo sai um de cada vez
       this.lancar()
@@ -185,6 +219,7 @@ export class Cidade extends Mundo {
     }
     if (n) this.voos.splice(0, n)
     for (const l of this.planta.lotes.values()) if (l.salto > 0) l.salto -= dt * 2.4
+    for (const c of this.ordem) if (c.salto > 0) c.salto -= dt * 1.6
   }
 
   andar(dt) {
@@ -254,6 +289,20 @@ export class Cidade extends Mundo {
         for (let z = alto; z < alto + 2; z++) for (let a = -1; a < 2; a++) for (let d = -1; d < 2; d++) if (z === alto || !a || !d) b.push([x + a, y + d, z, folha])
       }
       return this.montar(b.sort((a, d) => a[2] - d[2] || a[0] + a[1] - d[0] - d[1]), LADO, LADO, 6)
+    })
+  }
+
+  /** Um bairro de casas de madeira, das que se compram no jogo. */
+  bairro(c) {
+    const luz = this.noite > .15 && c.sorte % 10 / 10 < (this.economia.luz.nivel - .04), n = c.casas
+    return this.guardada(`bairro${n}${luz}`, () => {
+      const b = []
+      for (const [a, d] of [[0, 0], [4, 0], [0, 4], [4, 4]].slice(0, n)) for (let z = 0; z < 4; z++) for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
+        const canto = x !== 1 && y !== 1
+        if (z < 2) b.push([a + x, d + y, z, canto ? 'tronco' : !z && x === 1 ? 'porta' : z ? luz ? 'casaAcesa' : 'casa' : 'tabuas', 'tabuas'])
+        else if (z === 2 || (x === 1 && y === 1)) b.push([a + x, d + y, z, 'telha'])
+      }
+      return this.montar(b.sort((p, q) => p[2] - q[2] || p[0] + p[1] - q[0] - q[1]), LADO, LADO, 4)
     })
   }
 
@@ -387,6 +436,21 @@ export class Cidade extends Mundo {
     if (emObras) this.grua(lote, x, y, true)
   }
 
+  /** O degradê do céu é lento de pintar, por isso só se repete quando o sol anda ou a janela muda. */
+  pintarCeu(ceu, altura) {
+    const quando = [altura.toFixed(1), this.L, this.A].join()
+    if (quando === this.ceuDe) return this.ceu
+    this.ceuDe = quando
+    this.ceu ??= document.createElement('canvas')
+    this.ceu.width = this.L
+    this.ceu.height = this.A
+    const x = this.ceu.getContext('2d', { alpha: false }), ar = x.createLinearGradient(0, 0, 0, this.A)
+    ar.addColorStop(0, rgb(ceu.cima)); ar.addColorStop(.6, rgb(ceu.meio)); ar.addColorStop(1, rgb(ceu.fundo))
+    x.fillStyle = ar
+    x.fillRect(0, 0, this.L, this.A)
+    return this.ceu
+  }
+
   desenhar() {
     const g = this.g, altura = solEm(this.agora()).altura, ceu = ceuPara(altura), ec = this.economia
     this.noite = Math.round(Math.min(1, Math.max(0, (6 - altura) / 14)) * 20) / 20
@@ -395,10 +459,7 @@ export class Cidade extends Mundo {
       for (const l of this.planta.lotes.values()) l.sujo = true
     }
     this.mudou = false
-    const ar = g.createLinearGradient(0, 0, 0, this.A)
-    ar.addColorStop(0, rgb(ceu.cima)); ar.addColorStop(.6, rgb(ceu.meio)); ar.addColorStop(1, rgb(ceu.fundo))
-    g.fillStyle = ar
-    g.fillRect(0, 0, this.L, this.A)
+    g.drawImage(this.pintarCeu(ceu, altura), 0, 0)
 
     for (const c of this.ordem) c.gente.length = 0
     for (const e of this.gente) e.c.gente.push(e)
@@ -451,6 +512,7 @@ export class Cidade extends Mundo {
       else if (c.especial === 'luz') this.central(x, y)
       else if (c.especial === 'agua') this.aguas(x, y)
       else if (c.lote?.feitos || c.lote?.voando) this.predio(c)
+      else if (c.casas) this.colar(this.bairro(c), x, y, subir(c), c.salto > 0 ? 1 + Math.sin(c.salto * 14) * c.salto * .15 : 1)
       else this.colar(this.jardim(c), x, y, subir(c))
     }
     for (const v of this.voos) if (v.t < .62) this.bloco('ouro', ...this.voo(v))
