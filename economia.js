@@ -12,6 +12,8 @@ export const PRECO_DEPOSITO = 30e6
 export const LIMPEZA = 150e3                              // o que a equipa leva por cada entupimento
 export const ACHADO = 100e3                               // o que se encontra ao limpar um à mão
 export const MINEIROS = 10
+export const PRENSAS = 10                                 // níveis da fábrica de tokens
+export const BONUS = .05                                  // por nível, sobre os tokens que o Claude gasta
 export const PICARETAS = 5                                // madeira, pedra, ferro, ouro e diamante
 export const CENTRAIS = {
   luz: { custo: 10, preco: 8000 },                        // tokens por pessoa e minuto; preço por cada pessoa que a máquina serve
@@ -47,11 +49,11 @@ const minas = () => ({ dia: '', partidos: {}, picareta: 1, mineiros: 0, andares:
 
 export function nova({ blocos, total, agora }) {
   return {
-    v: 4, cofre: limitar(blocos * 2000, 1e6, 40e6), depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
+    v: 5, cofre: limitar(blocos * 2000, 1e6, 40e6), depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
     casas: 0, moradores: Math.round(blocos / 4),
     luz: central(blocos), agua: central(blocos),
     esgoto: { auto: true, entupidos: [], conta: 0, relogio: 0, nivel: 1 },
-    minas: minas(),
+    minas: minas(), fabrica: { nivel: 1, cunhados: 0 },
   }
 }
 
@@ -67,7 +69,8 @@ function converter(g, blocos) {
     while (g.cofre > cabem(g)) g.depositos++
   } else if (g.v === 2) for (const tipo of ['luz', 'agua']) { g[tipo].base /= 4; g[tipo].sala = 1 }      // contava-se por blocos
   if (g.v < 3) Object.assign(g, { casas: 0, moradores: Math.round(blocos / 4) })
-  return Object.assign(g, { v: 4, minas: minas() })       // na versão 3 só havia 14 minérios por dia
+  if (g.v < 4) g.minas = minas()                          // só havia 14 minérios por dia
+  return Object.assign(g, { v: 5, fabrica: { nivel: 1, cunhados: 0 } })
 }
 
 /** O que estava guardado no browser, se ainda fizer sentido. Senão, uma economia nova. */
@@ -82,14 +85,21 @@ export function carregar(g, inicio) {
   if (!salas || !(g.casas >= 0) || !(g.moradores >= 0)) return nova(inicio)
   if (g.v === 3) return converter(g, inicio.blocos)
   const m = g.minas
-  return g.v === 4 && m.partidos && m.picareta >= 1 && m.mineiros >= 0 && m.andares >= 1 && m.andares <= ANDARES.length ? g : nova(inicio)
+  if (!m.partidos || !(m.picareta >= 1) || !(m.mineiros >= 0) || !(m.andares >= 1 && m.andares <= ANDARES.length)) return nova(inicio)
+  if (g.v === 4) return converter(g, inicio.blocos)
+  return g.v === 5 && g.fabrica?.nivel >= 1 && g.fabrica.cunhados >= 0 ? g : nova(inicio)
 }
+
+/** A fábrica cunha uma parte a mais por cada token que o Claude gasta. Sem luz, as prensas param. */
+export const bonusFabrica = e => BONUS * e.fabrica.nivel * e.luz.nivel
 
 /** Tokens por minuto que os mineiros trazem. Trabalham sempre no andar mais fundo. */
 export const rendeMina = e => e.minas.mineiros * e.luz.base * FUNDO[e.minas.andares - 1]
 
 function passo(e, min, { blocos, hora, entrada }) {
-  e.cofre += entrada
+  const cunhados = entrada * bonusFabrica(e)
+  e.fabrica.cunhados += cunhados
+  e.cofre += entrada + cunhados
   const precisa = {}
   const cabe = lugares(e, blocos)
   let gastos = e.moradores * 2                            // as bombas do esgoto
@@ -216,3 +226,16 @@ export const precoAndar = e => 15_000 * escala(e) * 4 ** (e.minas.andares - 1)
 export const melhorarPicareta = e => e.minas.picareta < PICARETAS && pagar(e, precoPicareta(e)) && !!++e.minas.picareta
 export const contratar = e => e.minas.mineiros < MINEIROS && pagar(e, precoMineiro(e)) && !!++e.minas.mineiros
 export const escavar = e => e.minas.andares < ANDARES.length && pagar(e, precoAndar(e)) && !!++e.minas.andares
+
+// ---------------------------------------------------------------- a fábrica de tokens
+
+export const precoFabrica = e => 8000 * escala(e) * 1.6 ** (e.fabrica.nivel - 1)
+export const melhorarFabrica = e => e.fabrica.nivel < PRENSAS && pagar(e, precoFabrica(e)) && !!++e.fabrica.nivel
+export const valorCunho = e => Math.round(3 * e.fabrica.nivel * escala(e))
+/** Uma pancada da prensa, à mão. */
+export function cunhar(e) {
+  if (e.luz.nivel < .05) return 0
+  receber(e, valorCunho(e))
+  e.fabrica.cunhados += valorCunho(e)
+  return valorCunho(e)
+}

@@ -300,7 +300,7 @@
   <p id="data" hidden></p>
   <div id="camara">
     <div class="ecra">
-      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="underground" hidden>Underground</span></h2>
+      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="underground" hidden>Underground</span></h2>
       <div id="reserva"></div>
       <p class="dinheiro"><strong id="dinheiro"></strong> tokens</p>
       <dl><dt id="cabem"></dt><dd id="saldo"></dd></dl>
@@ -347,6 +347,18 @@
         <div class="niveis" id="maquinas-agua"></div>
         <button class="chave" role="switch" aria-checked="true" id="auto-agua">Automático</button>
       </div>
+      <div data-lugar="fabrica" hidden>
+        <small class="nota">A fábrica de tokens. Por cada token que o Claude gasta a sério, cunha mais um bocadinho para o cofre da cidade.</small>
+        <small id="estado-fabrica"></small>
+        <dl>
+          <dt>Prensas</dt><dd id="prensas"></dd>
+          <dt>Cunha</dt><dd id="bonus"></dd>
+          <dt>Agora</dt><dd id="cunha"></dd>
+          <dt>Desde sempre</dt><dd id="cunhados"></dd>
+        </dl>
+        <button class="compra" id="cunhar"></button>
+        <button class="compra" id="mais-prensa"></button>
+      </div>
       <div data-lugar="underground" hidden>
         <small class="nota">Carrega num bloco, sem largar, para o partir. Todos os dias há minério novo.</small>
         <div class="maquinas" id="andares" role="group" aria-label="Andar"><button value="0"></button><button value="1"></button><button value="2"></button></div>
@@ -366,10 +378,12 @@
     </div>
     <div class="teclas" data-lugar="cidade">
       <a href="#cidade/luz">Central elétrica</a><a href="#cidade/agua">Central de água</a>
+      <a class="larga" href="#cidade/fabrica">Fábrica da Anthropic</a>
       <a class="larga" href="#cidade/underground">Ir para o underground</a>
     </div>
     <div class="teclas" data-lugar="luz" hidden><a href="#cidade">Sair da central</a></div>
     <div class="teclas" data-lugar="agua" hidden><a href="#cidade">Sair da central</a></div>
+    <div class="teclas" data-lugar="fabrica" hidden><a href="#cidade">Sair da fábrica</a></div>
     <div class="teclas" data-lugar="underground" hidden><a href="#cidade">Voltar à superfície</a></div>
     <div class="teclas">
       <button id="crescer" data-lugar="cidade">Ver crescer</button>

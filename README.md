@@ -68,6 +68,14 @@ pay taxes, and it pays for three services:
 
 ![Inside the power station, with wood, iron and diamond turbines](docs/central.jpg)
 
+### Token factory
+
+The tallest building is Anthropic's token factory, a mint for the city. The tokens Claude
+uses fly from its roof to the vault, and each press inside adds 5% more to the city's money.
+You can buy up to ten presses, or click one to mint by hand. Without power they stop.
+
+![Inside the token factory, with presses and conveyor belts](docs/fabrica.jpg)
+
 ### Underground
 
 Choose **Ir para o underground** to go below the city. Hold the mouse button on any block to

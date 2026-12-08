@@ -247,20 +247,7 @@ export class Subsolo extends Mundo {
     }
     if (this.mira) this.apontado(this.mira)
     this.desenharPoeira()
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.lineJoin = 'round'
-    for (const o of this.ganhos) {
-      const [a, b] = this.ponto(o.x + .5, o.y + .5, o.z), n = this.nitidez
-      g.globalAlpha = Math.min(1, 2 - o.t * 2)
-      g.font = `700 ${20 * n}px "Nimbus Sans Narrow", "Arial Narrow", sans-serif`
-      g.strokeStyle = '#1c1408'
-      g.lineWidth = 5 * n
-      g.strokeText(o.texto, a, b - (14 + o.t * 46) * n)
-      g.fillStyle = '#ffd468'
-      g.fillText(o.texto, a, b - (14 + o.t * 46) * n)
-    }
-    g.globalAlpha = 1
+    this.subirGanhos(this.ganhos)
   }
 
   /** O contorno do que se vai partir, com as rachas dos golpes que já levou. */

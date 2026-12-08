@@ -57,6 +57,11 @@ const TEXTURAS = {
   apagada: (u, v, face, r) => face !== 'c' && u > 0 && u < 7 && v > 2 && v < 7 ? [36, 34, 36] : TEXTURAS.pedregulho(u, v, face, r),
 }
 Object.assign(TEXTURAS, {
+  marfim: (u, v, face, r) => grao([240, 236, 224], .025)(u, v, face, r).map(c => c * (face !== 'c' && (v === 7 || !u) ? .92 : 1)),
+  marfimJanela: (u, v, face, r) => face !== 'c' && u > 1 && u < 6 && v > 0 && v < 7 ? (u + v === 6 ? [140, 150, 156] : [84, 92, 100]) : TEXTURAS.marfim(u, v, face, r),
+  marfimAceso: (u, v, face, r) => face !== 'c' && u > 1 && u < 6 && v > 0 && v < 7 ? acesa([255, 218, 142]) : TEXTURAS.marfim(u, v, face, r),
+  barro: grao([217, 119, 87], .05),
+  carvaoLiso: grao([40, 39, 37], .05),
   musgo: (u, v, face, r) => face === 'c' || v < 2 + (u * 5 % 3 === 1) ? grao([88, 122, 62], .14)(u, v, face, r) : grao([86, 80, 78], .1)(u, v, face, r),
   cinza: grao([96, 88, 88], .12),
   ardosia: (u, v, face, r) => grao([84, 86, 100], .09)(u, v, face, r).map(c => c * (v % 3 === 2 && r() < .6 ? .78 : 1)),
@@ -280,6 +285,25 @@ export class Mundo {
     g.textBaseline = 'middle'
     g.fillText(texto, a, c + 15 * n)
     return [e, c, l, 28 * n]
+  }
+
+  /** Números a subir, como "+418 mil": { texto, x, y, z, t }, com t de 0 a 1. */
+  subirGanhos(ganhos) {
+    const g = this.g, n = this.nitidez
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.lineJoin = 'round'
+    g.font = `700 ${20 * n}px "Nimbus Sans Narrow", "Arial Narrow", sans-serif`
+    g.lineWidth = 5 * n
+    g.strokeStyle = '#1c1408'
+    g.fillStyle = '#ffd468'
+    for (const o of ganhos) {
+      const [a, b] = this.ponto(o.x + .5, o.y + .5, o.z), y = b - (14 + o.t * 46) * n
+      g.globalAlpha = Math.min(1, 2 - o.t * 2)
+      g.strokeText(o.texto, a, y)
+      g.fillText(o.texto, a, y)
+    }
+    g.globalAlpha = 1
   }
 
   pulverizar(x, y, z, cor, quantos, forca = 1) {

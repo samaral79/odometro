@@ -38,7 +38,7 @@ export function forma(semente, baixo, teto = 99) {
 }
 
 export const chave = (gx, gy) => `${gx},${gy}`
-export const ESPECIAIS = { '0,0': 'cofre', '1,0': 'luz', '0,1': 'agua' }
+export const ESPECIAIS = { '0,0': 'cofre', '1,0': 'luz', '0,1': 'agua', '-1,-1': 'fabrica', '-2,-1': 'fabrica', '-1,-2': 'fabrica', '-2,-2': 'fabrica' }
 
 export class Planta {
   constructor() {

@@ -42,7 +42,7 @@ test('se a cidade cresce, precisa de mais', () => {
 
 test('o jogo não mexe nos tokens a sério', () => {
   const e = forte()
-  ec.partir(e, 'd1', 0, 'x', 'diamante'); ec.esmagar(e, 0); ec.melhorar(e, 'luz', 0); ec.aumentarCofre(e)
+  ec.partir(e, 'd1', 0, 'x', 'diamante'); ec.esmagar(e, 0); ec.cunhar(e); ec.melhorar(e, 'luz', 0); ec.aumentarCofre(e)
   assert.equal(e.total, T)
 })
 
@@ -152,14 +152,17 @@ test('as cidades guardadas por versões antigas são convertidas', () => {
   const v1 = { ...resto, v: 1, cofre: 10e6, luz: { ligadas: Array(7).fill(true), melhorias: 0, auto: false, nivel: 1 }, agua: { ligadas: Array(5).fill(true), melhorias: 0, auto: true, nivel: 1 } }
   const a = ec.carregar(structuredClone(v1), inicio)
   assert.equal(a.cofre, 10e6 + 40e6)                      // tinha comprado uma turbina
-  assert.deepEqual([a.v, a.luz.graus, a.moradores], [4, [1, 1, 1], GENTE])
+  assert.deepEqual([a.v, a.luz.graus, a.moradores], [5, [1, 1, 1], GENTE])
   const v2 = { ...resto, v: 2, cofre: 5e6, luz: { base: 4000, ligadas: [true, true, false], graus: [2, 5, 1], auto: true, nivel: 1 }, agua: { base: 4000, ligadas: [true, true, true], graus: [1, 1, 1], auto: true, nivel: 1 } }
   const b = ec.carregar(structuredClone(v2), inicio)
-  assert.deepEqual([b.v, b.cofre, b.luz.graus, b.luz.base, b.luz.sala, b.casas], [4, 5e6, [2, 5, 1], 1000, 1, 0])
+  assert.deepEqual([b.v, b.cofre, b.luz.graus, b.luz.base, b.luz.sala, b.casas], [5, 5e6, [2, 5, 1], 1000, 1, 0])
   const v3 = { ...ec.nova(inicio), v: 3, casas: 7, moradores: 5500, minas: { dia: 'd', feitas: [1, 2] } }
   const c = ec.carregar(structuredClone(v3), inicio)
-  assert.deepEqual([c.v, c.casas, c.moradores, c.minas], [4, 7, 5500, ec.nova(inicio).minas])
-  for (const e of [a, b, c]) assert.equal(ec.carregar(e, inicio), e)
+  assert.deepEqual([c.v, c.casas, c.moradores, c.minas], [5, 7, 5500, ec.nova(inicio).minas])
+  const { fabrica, ...semFabrica } = ec.nova(inicio), m = { dia: 'd', partidos: { 1: ['0,0:111'] }, picareta: 3, mineiros: 4, andares: 2 }
+  const d = ec.carregar(structuredClone({ ...semFabrica, v: 4, casas: 7, minas: m }), inicio)
+  assert.deepEqual([d.v, d.casas, d.minas, d.fabrica], [5, 7, m, { nivel: 1, cunhados: 0 }])
+  for (const e of [a, b, c, d]) assert.equal(ec.carregar(e, inicio), e)
 })
 
 test('o esgoto entope sem equipa, e limpa-se à mão', () => {
@@ -200,6 +203,31 @@ test('mineiros, picareta e andares compram-se até ao limite', () => {
   correr(e, 3, { hora: 14 })
   assert.ok(Math.abs(e.saldo - sem - ec.rendeMina(e)) < 2000, `${e.saldo} ${sem}`)
   assert.equal(ec.carregar(structuredClone(e), inicio).minas.mineiros, ec.MINEIROS)
+})
+
+test('a fábrica cunha mais por cada token do Claude, e mais ainda com melhorias', () => {
+  const ganha = nivel => {
+    const e = forte()
+    e.fabrica.nivel = nivel
+    const antes = e.cofre
+    ec.avancar(e, { agora: 1000, total: T + 1e6, blocos: B, horaDe: () => 14 })
+    return [e.cofre - antes, e.fabrica.cunhados]
+  }
+  const [um, cunhou] = ganha(1), [dez] = ganha(10)
+  assert.equal(cunhou, 50_000)
+  assert.ok(Math.abs(um - 1.05e6) < 3000 && Math.abs(dez - 1.5e6) < 3000, `${um} ${dez}`)
+})
+
+test('a prensa trabalha à mão, mas só com luz, e a fábrica tem um nível máximo', () => {
+  const e = forte()
+  e.cofre = 0
+  assert.equal(ec.cunhar(e), ec.valorCunho(e))
+  assert.equal(e.cofre, ec.valorCunho(e))
+  e.luz.nivel = 0
+  assert.equal(ec.cunhar(e), 0)
+  assert.equal(ec.melhorarFabrica(e), false)
+  for (let i = 1; i < ec.PRENSAS; i++) { e.cofre = 1e12; assert.ok(ec.melhorarFabrica(e)) }
+  assert.equal(ec.melhorarFabrica(e), false)
 })
 
 test('a página fechada dá quase o mesmo que a página aberta', () => {

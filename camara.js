@@ -3,6 +3,7 @@
 import { Central, material } from './central.js'
 import { Cidade } from './cidade.js'
 import * as ec from './economia.js'
+import { Fabrica } from './fabrica.js'
 import { ANDARES, TIPOS, golpes } from './minas.js'
 import { Subsolo } from './subsolo.js'
 
@@ -11,7 +12,7 @@ const QUEIXAS = { luz: 'falta luz', agua: 'falta água', esgoto: 'o esgoto está
 
 export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento, ler, guardar }) {
   const terreno = $('terreno'), etiqueta = $('etiqueta')
-  const cenas = { cidade: new Cidade(terreno, quieto), luz: new Central(terreno, quieto, 'luz'), agua: new Central(terreno, quieto, 'agua'), underground: new Subsolo(terreno, quieto) }
+  const cenas = { cidade: new Cidade(terreno, quieto), luz: new Central(terreno, quieto, 'luz'), agua: new Central(terreno, quieto, 'agua'), fabrica: new Fabrica(terreno, quieto), underground: new Subsolo(terreno, quieto) }
   const { cidade } = cenas
   const mil = n => Math.abs(n) < 1e6 ? `${numero(n / 1e3)} mil` : milhoes(n)
   const lugar = () => cenas[location.hash.split('/')[1]] ? location.hash.split('/')[1] : 'cidade'
@@ -31,6 +32,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     cidade.razoes = ec.queixas(e)
     cidade.letreiro = `${numero(Math.floor(e.cofre / 1e5) / 10, 1)} M`
     for (const t of ['luz', 'agua']) cenas[t].dados({ ligadas: e[t].ligadas, graus: e[t].graus, sala: e[t].sala, nova: ec.haLugar(e, t) ? { texto: milhoes(ec.precoMaquina(e, t)), pode: e.cofre >= ec.precoMaquina(e, t) } : null, pode: e[t].graus.map((_, i) => e.cofre >= ec.precoNivel(e, t, i)), nivel: e[t].nivel, pagas: e.cofre > 0 ? 1 : Math.min(1, e[t].nivel * 1.5) })
+    cenas.fabrica.dados({ nivel: e.fabrica.nivel, luz: e.luz.nivel, ritmo: dados.porMinuto, custo: milhoes(ec.precoFabrica(e)), pode: e.cofre >= ec.precoFabrica(e) })
     andar = Math.min(andar, e.minas.andares - 1)
     cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, partidos: ec.partidos(e, hoje(), andar), dia: hoje(), nivel: e.esgoto.nivel, andar, mineiros: e.minas.mineiros })
     if (agora - guardado > 5000) salvar()
@@ -64,10 +66,11 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     texto('dinheiro', numero(Math.floor(e.cofre)))
     texto('cabem', `Cabem ${milhoes(ec.cabem(e))}`)
     barra('reserva', e.cofre / ec.cabem(e))
-    const ganho = e.saldo + dados.porMinuto
+    const ganho = e.saldo + dados.porMinuto * (1 + ec.bonusFabrica(e))
     texto('saldo', e.cofre >= ec.cabem(e) * .999 ? 'Cofre cheio' : `Média: ${ganho < 0 ? '−' : '+'}${mil(Math.abs(ganho))} por minuto`)
     if (onde === 'cidade') mostrarCidade()
     else if (onde === 'underground') mostrarEsgoto()
+    else if (onde === 'fabrica') mostrarFabrica()
     else mostrarCentral(onde)
   }
 
@@ -149,6 +152,19 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       : todas < ponta ? `Agora chega, mas ${t === 'luz' ? 'à noite' : 'de manhã e ao jantar'} não dá para ${numero(ponta - todas)} pessoas` : 'Chega para todos, mesmo nas horas de ponta')
   }
 
+  function mostrarFabrica() {
+    const n = e.fabrica.nivel, p = ec.precoFabrica(e)
+    texto('estado-fabrica', e.luz.nivel < .05 ? 'Sem luz, as prensas estão paradas' : dados.porMinuto ? 'O Claude está a trabalhar, e as prensas também' : 'À espera que o Claude trabalhe')
+    texto('prensas', `${n} de ${ec.PRENSAS}`)
+    texto('bonus', `${numero(ec.bonusFabrica(e) * 100)}% a mais`)
+    texto('cunha', dados.porMinuto ? `${mil(dados.porMinuto * ec.bonusFabrica(e))} por minuto` : 'Nada agora')
+    texto('cunhados', e.fabrica.cunhados < 500 ? 'Nada ainda' : mil(e.fabrica.cunhados))
+    texto('cunhar', `Cunhar à mão (+${mil(ec.valorCunho(e))})`)
+    $('cunhar').disabled = e.luz.nivel < .05
+    texto('mais-prensa', n < ec.PRENSAS ? `Comprar prensa (${milhoes(p)})` : 'A fábrica já está no máximo')
+    $('mais-prensa').disabled = n >= ec.PRENSAS || e.cofre < p
+  }
+
   function mostrarEsgoto() {
     const n = e.esgoto.entupidos.length, m = e.minas
     for (const b of $('andares').children) {
@@ -178,6 +194,13 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     $(`auto-${t}`).addEventListener('click', () => fazer(x => { x[t].auto = !x[t].auto }))
     $(`aumentar-${t}`).addEventListener('click', () => fazer(x => ec.haLugar(x, t) ? ec.comprarMaquina(x, t) : ec.aumentarSala(x, t)))
   }
+  function cunhar(i) {
+    const v = fazer(ec.cunhar)
+    if (v) cenas.fabrica.bater(i, `+${mil(v)}`)
+  }
+  let vez = 0
+  $('cunhar').addEventListener('click', () => cunhar(vez++ % e.fabrica.nivel))
+  $('mais-prensa').addEventListener('click', () => fazer(ec.melhorarFabrica))
   $('auto-esgoto').addEventListener('click', () => fazer(x => { x.esgoto.auto = !x.esgoto.auto }))
   $('mais-casa').addEventListener('click', () => fazer(ec.construirCasa))
   $('mais-cofre').addEventListener('click', () => fazer(ec.aumentarCofre))
@@ -219,6 +242,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       const nome = o.especie === 'lodo' ? 'Entupimento' : o.especie === 'bicho' ? ['Lodo vivo', 'Bicho das grutas', 'Cubo de magma'][andar] : TIPOS[o.tipo]?.nome, n = aguenta(o)
       return nome && [nome, `Vale ${mil(rende(o))}, ${n === 1 ? '1 golpe' : `${n} golpes`}`]
     }
+    if (onde === 'fabrica') return melhorar ? ['Comprar prensa', `Cunha mais ${numero(ec.BONUS * 100)}%, custa ${milhoes(ec.precoFabrica(e))}${e.cofre < ec.precoFabrica(e) ? ' e ainda não tens' : ''}`] : [`Prensa ${o + 1}`, `Clica para cunhar ${mil(ec.valorCunho(e))}`]
     if (comprar) return [`Comprar ${NOMES[onde][1]}`, `Custa ${milhoes(ec.precoMaquina(e, onde))}${e.cofre < ec.precoMaquina(e, onde) ? ' e ainda não tens' : ''}`]
     if (melhorar) {
       const grau = e[onde].graus[o] + 1, p = ec.precoNivel(e, onde, o)
@@ -228,6 +252,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (o === 'cofre') return ['Cofre', `${numero(Math.floor(e.cofre))} tokens, cabem ${milhoes(ec.cabem(e))}`]
     if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
     if (o === 'agua') return ['Central de água', 'Clica para entrar']
+    if (o === 'fabrica') return ['Anthropic', 'Fábrica de tokens. Clica para entrar']
     if (o.casas) return ['Bairro de casas', `${o.casas} ${o.casas === 1 ? 'casa' : 'casas'} para ${numero(o.casas * ec.POR_CASA)} pessoas`]
     return [o.dono.nome, `${numero(o.dono.blocos)} ${o.dono.blocos === 1 ? 'bloco' : 'blocos'}${o.dono.lotes.length > 1 ? ` em ${o.dono.lotes.length} prédios` : ''}`]
   }
@@ -247,8 +272,9 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   function clicar(ev) {
     const p = e && cena().procurar(ev.offsetX, ev.offsetY), onde = lugar()
     if (!p) return
-    if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
-    else if (p.o === 'luz' || p.o === 'agua') location.hash = `cidade/${p.o}`
+    if (onde === 'fabrica') p.melhorar ? fazer(ec.melhorarFabrica) : cunhar(p.o)
+    else if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
+    else if (['luz', 'agua', 'fabrica'].includes(p.o)) location.hash = `cidade/${p.o}`
     apontar(ev)
   }
 
@@ -315,7 +341,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       cena().medir()
       mostrar()
       const onde = lugar()
-      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Usa as setas para andar, + e − para aproximar e afastar.')
+      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', fabrica: 'A fábrica de tokens por dentro', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Usa as setas para andar, + e − para aproximar e afastar.')
       if (!quieto) terreno.animate([{ opacity: 0, transform: onde === 'underground' ? 'translateY(12%)' : 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' })
     },
     quadro(dt, agora) {

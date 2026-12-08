@@ -25,7 +25,7 @@ ARMARIOS = {"projects", "projetos", "documents", "documentos", "downloads", "tra
 PAGINAS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     **{f"/{f}.js": (f"{f}.js", "text/javascript; charset=utf-8") for f in (
-        "painel", "estrada", "conducao", "camara", "economia", "planta", "minas", "blocos", "cidade", "central", "subsolo")},
+        "painel", "estrada", "conducao", "camara", "economia", "planta", "minas", "blocos", "cidade", "central", "fabrica", "subsolo")},
 }
 
 

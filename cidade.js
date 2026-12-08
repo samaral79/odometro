@@ -1,11 +1,13 @@
 // A cidade de tokens, à superfície. Cada bloco são 250 mil tokens e cada prédio é de um projeto.
 
 import { FACHADAS, Mundo, OURO, ruido } from './blocos.js'
+import { TORRE, montarCorpo, montarPe } from './fabrica.js'
 import { ceuPara, misturar, rgb, solEm } from './estrada.js'
 import { ESPECIAIS, LADO, PASSO, Planta, RUA, acaso, chave, sementeDe } from './planta.js'
 
 const CARROS = [[200, 48, 40], [232, 232, 228], [44, 96, 160], [240, 184, 48], [60, 66, 72]]
 const ALTURAS = { cofre: 16, luz: 11, agua: 12 }
+const CANTO = '-1,-1'                                     // a célula da frente das quatro que a fábrica ocupa
 const CASAS = 4                                           // por bairro
 const CRESCER = 13                                        // segundos para ver a cidade toda a crescer
 const suave = t => t * t * (3 - 2 * t)
@@ -113,7 +115,7 @@ export class Cidade extends Mundo {
       if (c.lote && c.lote.feitos === undefined) Object.assign(c.lote, { feitos: 0, lancados: 0, sujo: true, salto: 0, voando: 0, sorte: ruido(c.gx, c.gy, 3, 7) })
     }
     this.alojar()
-    this.ordem = [...this.celulas.values()].sort((a, b) => a.gx + a.gy - b.gx - b.gy || a.gx - b.gx)
+    this.ordem = [...this.celulas.values()].sort((a, b) => a.gx + a.gy - b.gx - b.gy || (b.k === CANTO) - (a.k === CANTO) || a.gx - b.gx)      // a fábrica antes dos vizinhos que estão à frente
     this.povoar()
     if (!this.mexida) this.enquadrar()
   }
@@ -162,14 +164,19 @@ export class Cidade extends Mundo {
       e = Math.min(e, x - y - PASSO); d = Math.max(d, x + PASSO - y)
       c = Math.min(c, (x + y) / 2 - 10); b = Math.max(b, (x + y) / 2 + PASSO)
     }
-    return { e: e - 2, d: d + 2, c, b: b + 4 }
+    return { e: e - 2, d: d + 2, c: Math.min(c, -TORRE.lado - TORRE.alto * 1.12), b: b + 4 }
   }
 
   /** O que está debaixo do rato: { o: lote, 'cofre', 'luz' ou 'agua', x, y } ou null. */
   procurar(px, py) {
     px *= this.nitidez; py *= this.nitidez
     for (let i = this.ordem.length - 1; i >= 0; i--) {
-      const { gx, gy, lote, especial, casas } = this.ordem[i]
+      const { gx, gy, k, lote, especial, casas } = this.ordem[i]
+      if (especial === 'fabrica') {                       // as quatro células são um prédio só
+        if (k !== CANTO || !this.dentro(px, py, -TORRE.lado, -TORRE.lado, 0, TORRE.lado, TORRE.lado, TORRE.alto - 8)) continue
+        const [a, b] = this.ponto(-TORRE.lado / 2, -TORRE.lado / 2, TORRE.alto)
+        return { o: 'fabrica', x: a / this.nitidez, y: b / this.nitidez }
+      }
       if (!especial && !lote?.feitos && !casas) continue
       const alto = especial ? ALTURAS[especial] : casas ? 4 : lote.forma[lote.feitos - 1][2] + 1, x = gx * PASSO + RUA, y = gy * PASSO + RUA
       if (!this.dentro(px, py, x, y, 0, LADO, LADO, alto)) continue
@@ -234,10 +241,9 @@ export class Cidade extends Mundo {
     }
     for (const e of this.carros) passear(e, dt, this.celulas)
 
-    if (this.ritmo && Math.random() < dt * Math.min(14, 1 + this.ritmo / 2e5)) this.chuva.push({ u: 1.5 + Math.random() * 4, v: 1.5 + Math.random() * 4, z: 38, vz: 0 })
-    for (const t of this.chuva) { t.vz += 22 * dt; t.z -= t.vz * dt }
-    const nivel = 1 + this.cheio * 13
-    this.chuva = this.chuva.filter(t => t.z > nivel)
+    if (this.ritmo && Math.random() < dt * Math.min(14, 1 + this.ritmo / 2e5)) this.chuva.push({ u: 1.5 + Math.random() * 4, v: 1.5 + Math.random() * 4, t: 0 })
+    for (const t of this.chuva) t.t += dt / 1.7
+    this.chuva = this.chuva.filter(t => t.t < 1)
 
     const { lotes } = this.planta
     if (ec.luz.nivel > .04 && this.impulsos.length < Math.min(90, 12 + lotes.size) * ec.luz.nivel && Math.random() < dt * 25) {
@@ -339,7 +345,11 @@ export class Cidade extends Mundo {
     })
     if (camadas) this.colar(monte[Math.min(13, camadas)], x + 1, y + 1, 1)
     for (let i = 0; i < sobra; i++) this.bloco('ouro', x + 1 + i % 5, y + 1 + Math.floor(i / 5), camadas + 1)
-    for (const t of this.chuva) this.caixa(x + t.u - .25, y + t.v - .25, t.z, .5, .5, .5, OURO, true)
+    const topo = 1 + this.cheio * 13, d = RUA + TORRE.lado / 2
+    for (const { u, v, t } of this.chuva) {               // saem do telhado da fábrica e caem aqui dentro
+      const falta = 1 - Math.min(1, t * 1.35), z = t < .74 ? TORRE.alto + Math.sin(t / .74 * Math.PI) * 7 - t / .74 * 34 : (TORRE.alto - 34) + (topo - TORRE.alto + 34) * ((t - .74) / .26) ** 1.4
+      this.caixa(x + u - .3 - falta * (u + d), y + v - .3 - falta * (v + d), z, .6, .6, .6, OURO, true)
+    }
     const g = this.g, p = (a, b, c) => this.ponto(x + a, y + b, c), vidro = (...c) => { g.beginPath(); for (const v of c) g.lineTo(...p(...v)); g.fill() }
     g.fillStyle = rgb([214, 236, 246], .2 - this.noite * .08)
     vidro([.5, 6.5, 1], [6.5, 6.5, 1], [6.5, 6.5, alto + 1], [.5, 6.5, alto + 1])
@@ -347,6 +357,15 @@ export class Cidade extends Mundo {
     vidro([6.5, .5, 1], [6.5, 6.5, 1], [6.5, 6.5, alto + 1], [6.5, .5, alto + 1])
     for (const z of [5, 9.6, alto + .6]) { trave(.5, 6, 6, .5, z); trave(6, .5, .5, 5.5, z) }
     pilar(6, 6)
+  }
+
+  /** Cada célula da fábrica tem um pé. O corpo põe-se por cima, quando já está desenhado o que passa por baixo. */
+  fabrica(c, x, y) {
+    this.colar(this.guardada('pe', () => montarPe(this)), x, y)
+    if (c.k !== CANTO) return
+    const comLuz = this.economia?.luz.nivel > .04
+    this.colar(this.guardada(`torre${comLuz}`, () => montarCorpo(this, comLuz)), -TORRE.lado, -TORRE.lado, TORRE.pes)
+    if (this.ritmo) this.luzir(-TORRE.lado / 2, -TORRE.lado / 2, TORRE.alto, 8, .5 + Math.sin(this.tempo * 5) * .15)
   }
 
   central(x, y) {
@@ -474,7 +493,7 @@ export class Cidade extends Mundo {
     const m = PASSO * this.q, aVista = this.ordem.filter(c => {
       if (this.tempo < c.nasce) return false
       const [a, b] = this.ponto(c.gx * PASSO + 5, c.gy * PASSO + 5)
-      return a > -m && a < this.L + m && b > -m && b < this.A + m + 34 * this.h
+      return a > -m && a < this.L + m && b > -m && b < this.A + m + (c.k === CANTO ? 78 : 34) * this.h
     })
     // Só se pintam alguns prédios por imagem. Os outros esperam a vez, esticados do tamanho que tinham.
     const prazo = performance.now() + 5
@@ -511,6 +530,7 @@ export class Cidade extends Mundo {
       if (c.especial === 'cofre') this.cofre(x, y)
       else if (c.especial === 'luz') this.central(x, y)
       else if (c.especial === 'agua') this.aguas(x, y)
+      else if (c.especial === 'fabrica') this.fabrica(c, x, y)
       else if (c.lote?.feitos || c.lote?.voando) this.predio(c)
       else if (c.casas) this.colar(this.bairro(c), x, y, subir(c), c.salto > 0 ? 1 + Math.sin(c.salto * 14) * c.salto * .15 : 1)
       else this.colar(this.jardim(c), x, y, subir(c))
