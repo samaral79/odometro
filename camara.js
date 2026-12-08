@@ -323,6 +323,8 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       if (agora - contado > (cidade.dia ? 60 : 500)) { contado = agora; contas(); mostrar() }
       const c = cena()
       if (pica && performance.now() > pica.quando) { pica.deu = true; pica.quando = performance.now() + 170; picar(pica.x, pica.y) }
+      if (!c.L) c.medir()                                 // pode vir uma imagem antes do aviso de que se mudou de sítio
+      if (!c.L) return
       if (!quieto) c.andar(dt)
       if (quieto && !c.mudou && agora - pintado < 500) return
       c.desenhar()

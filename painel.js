@@ -508,11 +508,11 @@ mudarAba()
 
 let antes = performance.now(), lentos = 0, pintado = 0, inclinado = ''
 function quadro(agora) {
+  requestAnimationFrame(quadro)                           // primeiro isto: um erro numa imagem não pode parar as seguintes
   const passou = agora - antes, dt = Math.min(.05, passou / 1000), c = conducao
   antes = agora
   if (aba() === 'cidade') {                               // a estrada fica tapada: só se trata da cidade
     camara.quadro(dt, agora)
-    requestAnimationFrame(quadro)
     return
   }
   if (Object.values(comandos).some(Boolean)) mexeu = agora
@@ -544,7 +544,6 @@ function quadro(agora) {
   pontuar()
   if (motor.som) motor.acelerar(c.v * .06)
   for (const m of [vel, esc, dep]) m.mexer(dt)
-  requestAnimationFrame(quadro)
 }
 requestAnimationFrame(quadro)
 
