@@ -72,6 +72,14 @@ export class Planta {
     return lote
   }
 
+  /** Esta cidade ainda corresponde às obras? Não, se uma conversa mudou de título ou de projeto: o que era de um nome passou para outro. */
+  serve(obras) {
+    const tokens = new Map()
+    for (const [, nome, solta, n] of obras) tokens.set(`${solta}${nome}`, (tokens.get(`${solta}${nome}`) ?? 0) + n)
+    for (const [k, dono] of this.donos) if (dono.blocos > Math.floor((tokens.get(k) ?? 0) / BLOCO)) return false
+    return true
+  }
+
   /** Recebe todas as obras desde o início, [dia, nome, solta, tokens], e constrói só o que falta. */
   construir(obras) {
     const antes = this.historia.length, tokens = new Map()

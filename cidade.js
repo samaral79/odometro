@@ -70,12 +70,15 @@ export class Cidade extends Mundo {
   dados({ obras, porMinuto, projetos, soltas }, economia) {
     const primeira = !this.planta.historia.length, lotes = this.planta.lotes.size
     this.economia = economia
+    const refazer = !this.planta.serve(obras)             // senão, os mesmos tokens contavam duas vezes
+    if (refazer) Object.assign(this, { planta: new Planta(), postos: 0, voos: [] })
     this.planta.construir(obras)
     this.ritmo = porMinuto
     this.ativos = new Set([...projetos.filter(p => p.aAndar).map(p => `false${p.nome}`), ...soltas.filter(p => p.aAndar).map(p => `true${p.nome}`)])
-    if (this.planta.lotes.size !== lotes || !this.ordem.length) this.urbanizar()
+    if (refazer || this.planta.lotes.size !== lotes || !this.ordem.length) this.urbanizar()
     else this.povoar()
     if (primeira) this.crescer()
+    else if (refazer) this.acabar()
   }
 
   get blocos() { return this.planta.historia.length }

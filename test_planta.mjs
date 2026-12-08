@@ -24,6 +24,15 @@ test('crescer não muda o que já lá está, e recarregar dá a mesma cidade', (
   assert.deepEqual(retrato(novo), retrato(p))
 })
 
+test('sabe quando uma conversa mudou de nome, para não contar os tokens duas vezes', () => {
+  const p = new Planta(), antes = [['d1', 'a', false, BLOCO * 5], ['d1', 'Sem título', true, BLOCO * 8.5]]
+  p.construir(antes)
+  assert.ok(p.serve(antes))
+  assert.ok(p.serve([...antes, ['d2', 'a', false, BLOCO * 3]]))
+  assert.ok(!p.serve([['d1', 'a', false, BLOCO * 5], ['d1', 'PCBs', true, BLOCO * 8.5]]))          // ganhou título
+  assert.ok(!p.serve([['d1', 'a', false, BLOCO * 13.5]]))                                          // passou para um projeto
+})
+
 test('os lotes não se sobrepõem e deixam livre o cofre e as centrais', () => {
   const p = new Planta()
   p.construir(Array.from({ length: 40 }, (_, i) => ['d', `p${i}`, i % 2 > 0, BLOCO * (i * 37 % 900 + 1)]))
