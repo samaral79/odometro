@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from odometro import CASA, Contador, nome_modelo, projeto, sequencias
+from odometro import BLOCO, CASA, Contador, nome_modelo, projeto, sequencias
 
 AGORA = datetime(2026, 12, 8, 12, tzinfo=timezone.utc).timestamp()
 
@@ -84,6 +84,23 @@ class Testes(unittest.TestCase):
             {"nome": "nao-existe", "tokens": 3 * 1006, "ultimo": "2026-12-08", "aAndar": True, "sessoes": 1}])
         self.assertEqual([(s["nome"], s["tokens"], s["aAndar"]) for s in d["soltas"]], [("PCBs", 1006, False), ("Sem título", 2, True)])
         self.assertEqual(sum(p["tokens"] for p in d["projetos"] + d["soltas"]), d["total"])
+
+    def test_obras_somam_o_total(self):
+        self.reg.write_text(linha(5, pasta=CASA / "Projects/x", quando="2026-12-06T10:00:00.000Z") + linha(5, pasta=CASA / "Projects/x"))
+        self.cache.write_text(json.dumps({
+            "lastComputedDate": "2026-12-07", "modelUsage": {"m": {"outputTokens": 9006}},
+            "dailyModelTokens": [{"date": "2026-12-01", "tokensByModel": {"m": 8000}}, {"date": "2026-12-06", "tokensByModel": {"m": 1006}}]}))
+        d = self.c.dados(AGORA)
+        self.assertEqual(d["obras"], [["2026-12-01", "Bairro antigo", True, 8000], ["2026-12-06", "x", False, 1006], ["2026-12-08", "x", False, 1006]])
+        self.assertEqual(sum(o[3] for o in d["obras"]), d["total"])
+
+    def test_armazem_enche_e_esvazia(self):
+        cem = 100 * BLOCO                       # 100 blocos: gastam 500 por minuto e cabem 300 mil
+        self.c.minutos.update({int(AGORA // 60) - 60: 100_000})
+        self.assertEqual(self.c.energia(AGORA, cem), {"guardados": 70_000, "cabem": 300_000, "gasto": 500})
+        self.assertEqual(self.c.energia(AGORA + 3 * 3600, cem)["guardados"], 0)
+        self.c.minutos.update({int(AGORA // 60): 10**9})
+        self.assertEqual(self.c.energia(AGORA, cem)["guardados"], 300_000)
 
     def test_sequencias_e_nomes(self):
         self.assertEqual(sequencias(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-07"], "2026-12-08"), (1, 3))

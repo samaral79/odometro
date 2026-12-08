@@ -138,9 +138,23 @@
   .placa button { margin-top: 12px; min-height: 40px; padding: 6px 16px; border: 2px solid #fff; border-radius: 8px; background: none; color: #fff; font: 700 16px/1.1 var(--letra); cursor: pointer; }
   .placa button:hover { background: rgb(255 255 255 / .16); }
   .placa p { margin: 12px 0 0; font-size: 15px; }
-  .ver-projetos { overflow: hidden !important; }
-  .ver-projetos #abas { background: rgb(10 18 24 / .9); }
-  .ver-projetos :is(#tablier, #farois, #dica, #jogo) { visibility: hidden; }
+
+  /* A cidade de tokens. */
+  #cidade { position: fixed; inset: 0; background: #0c1518; }
+  #terreno { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #terreno:active { cursor: grabbing; }
+  #terreno:focus-visible { outline: 3px solid #ffd27a; outline-offset: -6px; }
+  #camara { position: absolute; left: 28px; bottom: 28px; width: 330px; }
+  #camara h2 { margin: 0; font-size: 25px; line-height: 1.1; }
+  #crescer { flex: 2 !important; white-space: nowrap; }
+  #tudo { flex: 1.6 !important; white-space: nowrap; }
+  #reserva { height: 14px; margin: 12px 0 6px; border-radius: 4px; background: linear-gradient(#ffc448 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
+  #data { position: absolute; left: 28px; top: 22px; margin: 0; padding: 8px 14px; border-radius: 8px; background: rgb(10 18 24 / .62); font-size: 20px; font-weight: 700; pointer-events: none; }
+  #etiqueta { z-index: 1; }
+
+  .outra-aba { overflow: hidden !important; }
+  .outra-aba #abas { background: rgb(10 18 24 / .9); }
+  .outra-aba :is(#tablier, #farois, #dica, #jogo) { visibility: hidden; }
 
   /* Sem largura para tudo ao lado: a estrada fica em cima e o tablier desce com a página. */
   @media (max-width: 1020px), (max-height: 540px) {
@@ -150,6 +164,9 @@
     #jogo, #dica { left: 12px; top: 12px; }
     #abas { right: 12px; top: 12px; }
     #projetos { padding: 76px 16px 32px; }
+    #camara { left: 12px; right: 12px; bottom: 12px; width: auto; max-width: 480px; }
+    #data { left: 12px; top: 72px; }
+    #abas a { padding: 8px 12px; }
     .portico { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
     .placa { padding: 16px 18px 18px; }
     .placa::before, .placa::after { height: 40px; }
@@ -165,7 +182,7 @@
 <body>
 <h1 class="so-leitor">Conta-quilómetros de tokens do Claude Code</h1>
 <p class="so-leitor" id="resumo"></p>
-<nav id="abas" aria-label="Vistas"><a href="#viagem" aria-current="page">Viagem</a><a href="#projetos">Projetos</a></nav>
+<nav id="abas" aria-label="Vistas"><a href="#viagem" aria-current="page">Viagem</a><a href="#projetos">Projetos</a><a href="#cidade">Cidade</a></nav>
 <div id="mundo">
 <canvas id="fundo" aria-hidden="true"></canvas>
 <canvas id="cena" tabindex="0" role="img" aria-label="Uma estrada com uma cidade ao fundo. Cada prédio é um dia e a altura é o que gastaste. Usa Shift e as setas para os percorrer."></canvas>
@@ -247,6 +264,30 @@
       <h2>Conversas sem projeto</h2>
       <ol></ol>
       <button hidden></button>
+    </div>
+  </div>
+</section>
+<section id="cidade" aria-label="Cidade de tokens" hidden>
+  <canvas id="terreno" tabindex="0" role="img" aria-label="Uma cidade feita de blocos"></canvas>
+  <p id="data" hidden></p>
+  <div id="camara">
+    <div class="ecra">
+      <h2>Armazém de tokens</h2>
+      <div id="reserva"></div>
+      <small id="autonomia"></small>
+      <dl>
+        <dt>Guardados</dt><dd id="guardados"></dd>
+        <dt>A cidade gasta</dt><dd id="gasto"></dd>
+        <dt>Blocos</dt><dd id="blocos"></dd>
+        <dt>Prédios</dt><dd id="predios"></dd>
+      </dl>
+      <small>1 bloco = 250 mil tokens</small>
+    </div>
+    <div class="teclas">
+      <button id="crescer">Ver crescer</button>
+      <button id="perto" aria-label="Aproximar">+</button>
+      <button id="longe" aria-label="Afastar">−</button>
+      <button id="tudo">Ver tudo</button>
     </div>
   </div>
 </section>

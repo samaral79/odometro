@@ -1,6 +1,8 @@
 // O que se vê pelo para-brisas. 1 milhão de tokens = 1 km, por isso 1000 tokens = 1 metro.
 // A cidade ao fundo é o gráfico: um prédio por dia, com a altura do que se gastou nesse dia.
 
+import { acaso, sementeDe } from './planta.js'
+
 const LISBOA = { lat: 38.72, lon: -9.14 }
 const ALTURA_OLHOS = 1.35
 const MEIA_ESTRADA = 6.2
@@ -11,8 +13,8 @@ const LONGE = 900
 // ---------------------------------------------------------------- cor
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
-const misturar = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
-const rgb = (c, a = 1) => `rgb(${c.map(Math.round).join(' ')} / ${a})`
+export const misturar = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
+export const rgb = (c, a = 1) => `rgb(${c.map(Math.round).join(' ')} / ${a})`
 
 // Cores do céu pela altura do sol, em graus. `luz` é quanto as luzes da rua estão acesas.
 const CEUS = [
@@ -23,7 +25,7 @@ const CEUS = [
   { sol: 22, cima: '#2f7fc4', meio: '#83bce2', fundo: '#dcedf0', predio: '#64809a', serra: '#93aebd', chao: '#6d8a4e', asfalto: '#5a5d61', luz: 0 },
 ].map(c => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'string' ? hex(v) : v])))
 
-function ceuPara(sol) {
+export function ceuPara(sol) {
   if (sol <= CEUS[0].sol) return CEUS[0]
   for (let i = 1; i < CEUS.length; i++) {
     const a = CEUS[i - 1], b = CEUS[i]
@@ -47,19 +49,7 @@ export function solEm(d) {
   return { altura, volta: h / 90 }
 }
 
-// Números ao acaso, mas sempre os mesmos para a mesma semente: um prédio não muda de janelas.
-function acaso(semente) {
-  let s = semente >>> 0 || 1
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = Math.imul(s ^ s >>> 15, 1 | s)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
-const sementeDe = texto => [...texto].reduce((n, c) => Math.imul(n, 31) + c.charCodeAt(0) | 0, 7)
-
-function brilho(cor, tamanho = 128) {
+export function brilho(cor, tamanho = 128) {
   const c = document.createElement('canvas')
   c.width = c.height = tamanho
   const x = c.getContext('2d'), m = tamanho / 2

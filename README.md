@@ -44,7 +44,27 @@ A project is the folder Claude was working in. Git worktrees count towards the o
 repository. Conversations outside any project are on the brown sign, by title.
 
 Claude Code deletes old session logs. Their tokens stay in your total, but they can no
-longer be matched to a project. The blue sign tells you how many there are.
+longer be matched to a project. The blue sign tells you how many there are, and in the
+city they become the **Bairro antigo** (old quarter).
+
+## City
+
+The **Cidade** tab is a city built from your tokens. Each small block is 250,000 tokens, and
+each project has its own buildings. When Claude is working, new blocks come down while you
+watch.
+
+![The token city at dusk, with made-up projects](docs/cidade.jpg)
+
+- **Storage tank:** fills with tokens as Claude uses them. It holds enough for ten hours of
+  light.
+- **Power station:** spends 5 tokens per block per minute to light the city. If the tank
+  runs out, the city goes dark and people carry torches.
+- **Ver crescer:** builds the whole city again from your first day.
+
+Drag to move, and scroll or pinch to zoom. The arrow keys, + and − also work. Point at a
+building to see its project.
+
+The electricity is only part of the game. It does not use any real tokens.
 
 ## Driving
 
@@ -69,7 +89,8 @@ counted too.
 
 The server only listens on `127.0.0.1` and only reads your logs. The page receives totals,
 project folder names and conversation titles, never the text of your conversations.
-Nothing is sent to the internet. Check the **Projetos** tab before you share a screenshot.
+Nothing is sent to the internet. Check the **Projetos** and **Cidade** tabs for names before
+you share a screenshot.
 
 ## Start it with your computer
 
@@ -86,7 +107,7 @@ systemctl --user enable --now odometro
 
 ```
 python3 -m unittest
-node --test test_conducao.mjs
+node --test test_conducao.mjs test_planta.mjs
 ```
 
 ## License
