@@ -4,6 +4,7 @@
 
 import { ANDARES, tipo as tipoDe } from './minas.js'
 
+export const VERSAO = 5                                   // do que fica guardado; sobe quando o formato muda
 export const FILA = 3                                     // máquinas em cada fila da sala; começa-se com uma fila
 export const SALA_MAXIMA = 4                              // filas
 export const POR_CASA = 150                               // pessoas que cabem em cada casa nova
@@ -49,7 +50,7 @@ const minas = () => ({ dia: '', partidos: {}, picareta: 1, mineiros: 0, andares:
 
 export function nova({ blocos, total, agora }) {
   return {
-    v: 5, cofre: limitar(blocos * 2000, 1e6, 40e6), depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
+    v: VERSAO, cofre: limitar(blocos * 2000, 1e6, 40e6), depositos: 2, impostos: 1, feliz: 1, saldo: 0, total, quando: agora,
     casas: 0, moradores: Math.round(blocos / 4),
     luz: central(blocos), agua: central(blocos),
     esgoto: { auto: true, entupidos: [], conta: 0, relogio: 0, nivel: 1 },
@@ -70,7 +71,7 @@ function converter(g, blocos) {
   } else if (g.v === 2) for (const tipo of ['luz', 'agua']) { g[tipo].base /= 4; g[tipo].sala = 1 }      // contava-se por blocos
   if (g.v < 3) Object.assign(g, { casas: 0, moradores: Math.round(blocos / 4) })
   if (g.v < 4) g.minas = minas()                          // só havia 14 minérios por dia
-  return Object.assign(g, { v: 5, fabrica: { nivel: 1, cunhados: 0 } })
+  return Object.assign(g, { v: VERSAO, fabrica: { nivel: 1, cunhados: 0 } })
 }
 
 /** O que estava guardado no browser, se ainda fizer sentido. Senão, uma economia nova. */
@@ -87,7 +88,7 @@ export function carregar(g, inicio) {
   const m = g.minas
   if (!m.partidos || !(m.picareta >= 1) || !(m.mineiros >= 0) || !(m.andares >= 1 && m.andares <= ANDARES.length)) return nova(inicio)
   if (g.v === 4) return converter(g, inicio.blocos)
-  return g.v === 5 && g.fabrica?.nivel >= 1 && g.fabrica.cunhados >= 0 ? g : nova(inicio)
+  return g.v === VERSAO && g.fabrica?.nivel >= 1 && g.fabrica.cunhados >= 0 ? g : nova(inicio)
 }
 
 /** A fábrica cunha uma parte a mais por cada token que o Claude gasta. Sem luz, as prensas param. */

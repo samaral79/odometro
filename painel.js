@@ -242,7 +242,9 @@ async function atualizar() {
   try {
     const r = await fetch('/dados')
     if (!r.ok) throw new Error(r.status)
-    dados = await r.json()
+    const novos = await r.json()
+    if (dados && novos.versao !== dados.versao) return location.reload()      // a página foi atualizada: esta cópia já é velha
+    dados = novos
     $('aviso').hidden = true
     mostrar()
     if (primeira && !quieto) {                            // ao ligar, os ponteiros vão ao fundo e voltam
@@ -302,7 +304,7 @@ for (const id of ['placa-projetos', 'placa-soltas']) $(id).querySelector('button
 
 // ---------------------------------------------------------------- cidade
 
-const camara = montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento, ler, guardar })
+const camara = montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento })
 
 // ---------------------------------------------------------------- som do motor
 

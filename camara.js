@@ -4,13 +4,14 @@ import { Central, material } from './central.js'
 import { Cidade } from './cidade.js'
 import * as ec from './economia.js'
 import { Fabrica } from './fabrica.js'
+import { Guardado } from './guardado.js'
 import { ANDARES, TIPOS, golpes } from './minas.js'
 import { Subsolo } from './subsolo.js'
 
 const NOMES = { luz: ['Turbina', 'turbina', 'turbinas'], agua: ['Bomba', 'bomba', 'bombas'] }
 const QUEIXAS = { luz: 'falta luz', agua: 'falta água', esgoto: 'o esgoto está entupido', impostos: 'os impostos estão altos' }
 
-export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento, ler, guardar }) {
+export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento }) {
   const terreno = $('terreno'), etiqueta = $('etiqueta')
   const cenas = { cidade: new Cidade(terreno, quieto), luz: new Central(terreno, quieto, 'luz'), agua: new Central(terreno, quieto, 'agua'), fabrica: new Fabrica(terreno, quieto), underground: new Subsolo(terreno, quieto) }
   const { cidade } = cenas
@@ -22,11 +23,16 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
 
   // ------------------------------------------------ economia
 
-  const salvar = () => { guardado = Date.now(); if (e) guardar('cidade', e) }
+  let armazem = null
+  try { armazem = localStorage } catch {}
+  const jogo = new Guardado(ec.VERSAO, armazem)
+  const salvar = () => { guardado = Date.now(); if (e) jogo.gravar(e) }
   function contas() {
     if (!dados) return
     const agora = Date.now(), inicio = { blocos: cidade.blocos, total: dados.total, agora }
-    e ??= ec.carregar(ler('cidade'), inicio)
+    const novo = jogo.novidades()                         // outro separador pode ter comprado alguma coisa
+    if (novo) e = ec.carregar(novo, inicio)
+    e ??= ec.carregar(jogo.anterior(), inicio)
     ec.avancar(e, { agora, total: dados.total, blocos: cidade.blocos })
     cidade.economia = e
     cidade.razoes = ec.queixas(e)
@@ -40,6 +46,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   /** Qualquer coisa que se faça à cidade passa por aqui. */
   function fazer(acao) {
     if (!e) return
+    contas()                                              // primeiro vê o que os outros separadores fizeram
     const r = acao(e)
     contas()
     cidade.povoar()
@@ -47,8 +54,8 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     mostrar()
     return r
   }
-  addEventListener('storage', ev => { if (ev.key === 'cidade' && ev.newValue) { e = null; contas(); mostrar() } })      // outra janela mexeu
-  addEventListener('pagehide', salvar)
+  addEventListener('storage', ev => { if (ev.key === jogo.gaveta) { contas(); mostrar() } })
+  addEventListener('pagehide', () => { contas(); salvar() })
 
   // ------------------------------------------------ painel
 

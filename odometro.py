@@ -25,8 +25,11 @@ ARMARIOS = {"projects", "projetos", "documents", "documentos", "downloads", "tra
 PAGINAS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     **{f"/{f}.js": (f"{f}.js", "text/javascript; charset=utf-8") for f in (
-        "painel", "estrada", "conducao", "camara", "economia", "planta", "minas", "blocos", "cidade", "central", "fabrica", "subsolo")},
+        "painel", "estrada", "conducao", "camara", "guardado", "economia", "planta", "minas", "blocos", "cidade", "central", "fabrica", "subsolo")},
 }
+
+# Muda quando o serviço arranca com ficheiros novos. As páginas abertas veem-no e recarregam-se.
+VERSAO = int(max((AQUI / f).stat().st_mtime for f, _ in PAGINAS.values() if (AQUI / f).exists()))
 
 
 def nome_modelo(m):
@@ -210,6 +213,7 @@ class Contador:
             if perdidos > 0:
                 obras[dia, "Bairro antigo", True] += perdidos
         return {
+            "versao": VERSAO,
             "total": sum(modelos.values()),
             "hoje": dias.get(hoje, 0),
             "dia": hoje,
