@@ -54,7 +54,7 @@ export function nova({ blocos, total, agora }) {
     casas: 0, moradores: Math.round(blocos / 4),
     luz: central(blocos), agua: central(blocos),
     esgoto: { auto: true, entupidos: [], conta: 0, relogio: 0, nivel: 1 },
-    minas: minas(), fabrica: { nivel: 1, cunhados: 0 },
+    minas: minas(), fabrica: { nivel: 1, cunhados: 0 }, esquecidos: { dia: '', vistos: [] },
   }
 }
 
@@ -88,7 +88,9 @@ export function carregar(g, inicio) {
   const m = g.minas
   if (!m.partidos || !(m.picareta >= 1) || !(m.mineiros >= 0) || !(m.andares >= 1 && m.andares <= ANDARES.length)) return nova(inicio)
   if (g.v === 4) return converter(g, inicio.blocos)
-  return g.v === VERSAO && g.fabrica?.nivel >= 1 && g.fabrica.cunhados >= 0 ? g : nova(inicio)
+  if (g.v !== VERSAO || !(g.fabrica?.nivel >= 1) || !(g.fabrica.cunhados >= 0)) return nova(inicio)
+  if (!Array.isArray(g.esquecidos?.vistos)) g.esquecidos = { dia: '', vistos: [] }      // apareceram depois da versão 5
+  return g
 }
 
 /** A fábrica cunha uma parte a mais por cada token que o Claude gasta. Sem luz, as prensas param. */
@@ -239,6 +241,20 @@ export function apanharPresente(e) { receber(e, valorPresente(e)); return valorP
 /** Arrefecer um armário a aquecer na sala dos servidores. */
 export const valorArrefecer = e => 2 * valorPresente(e)
 export function arrefecerArmario(e) { receber(e, valorArrefecer(e)); return valorArrefecer(e) }
+
+/** Todos os dias há um token esquecido em cada armário de servidores. */
+export const valorEsquecido = e => Math.round(15 * escala(e))
+export function esquecidoPorAchar(e, dia, i) {
+  const s = e.esquecidos ??= { dia: '', vistos: [] }
+  if (s.dia !== dia) Object.assign(s, { dia, vistos: [] })
+  return !s.vistos.includes(i)
+}
+export function acharEsquecido(e, dia, i) {
+  if (!esquecidoPorAchar(e, dia, i)) return 0
+  e.esquecidos.vistos.push(i)
+  receber(e, valorEsquecido(e))
+  return valorEsquecido(e)
+}
 
 export const valorCunho = e => Math.round(3 * e.fabrica.nivel * escala(e))
 /** Uma pancada da prensa, à mão. */

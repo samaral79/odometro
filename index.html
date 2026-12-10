@@ -171,6 +171,12 @@
   .niveis p { grid-column: 1 / -1; margin: 0; line-height: 1.2; }
   .niveis strong, .niveis small { display: block; }
   .nota { display: block; margin: 10px 0; }
+  .pergunta { display: grid; gap: 6px; margin-top: 12px; }
+  .pergunta label { font-weight: 700; }
+  .pergunta div { display: flex; gap: 6px; }
+  .pergunta input { flex: 1; min-width: 0; min-height: 36px; padding: 4px 10px; border: 2px solid #577361; border-radius: 5px; background: #0f1813; color: var(--ecra-letra); font: 16px/1.2 var(--letra); }
+  .pergunta input::placeholder { color: #7d9b86; }
+  .pergunta input:focus-visible { outline: 3px solid #ffd27a; outline-offset: 1px; }
   .chave, .compra { display: block; width: 100%; margin-top: 8px; }
   .chave[aria-checked=true]::after { content: ": ligado"; }
   .chave[aria-checked=false]::after { content: ": desligado"; }
@@ -300,7 +306,7 @@
   <p id="data" hidden></p>
   <div id="camara">
     <div class="ecra">
-      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="servidores" hidden>Sala dos servidores</span><span data-lugar="underground" hidden>Underground</span></h2>
+      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="servidores" hidden>Sala dos servidores</span><span data-lugar="armario" hidden id="armario-nome">Armário</span><span data-lugar="underground" hidden>Underground</span></h2>
       <div id="reserva"></div>
       <p class="dinheiro"><strong id="dinheiro"></strong> tokens</p>
       <dl><dt id="cabem"></dt><dd id="saldo"></dd></dl>
@@ -367,6 +373,18 @@
           <dt>Sessões agora</dt><dd id="sessoes-agora"></dd>
         </dl>
         <small id="clawd-dica"></small>
+        <form class="pergunta" id="pergunta">
+          <label for="pergunta-texto">Pergunta ao Clawd</label>
+          <div><input id="pergunta-texto" autocomplete="off" maxlength="80" placeholder="Quantos tokens gastei hoje?"><button>Perguntar</button></div>
+          <small id="resposta" role="status"></small>
+        </form>
+        <small class="nota">Carrega nele sem largar para lhe fazer festinhas.</small>
+      </div>
+      <div data-lugar="armario" hidden>
+        <small class="nota" id="armario-guarda"></small>
+        <dl><dt>Gavetas</dt><dd id="gavetas"></dd><dt>Clawd</dt><dd id="armario-clawd"></dd></dl>
+        <small id="esquecido"></small>
+        <small class="nota">Clica numa gaveta para a abrir.</small>
       </div>
       <div data-lugar="underground" hidden>
         <small class="nota">Carrega num bloco, sem largar, para o partir. Todos os dias há minério novo.</small>
@@ -394,6 +412,7 @@
     <div class="teclas" data-lugar="agua" hidden><a href="#cidade">Sair da central</a></div>
     <div class="teclas" data-lugar="fabrica" hidden><a href="#cidade/servidores">Sala dos servidores</a><a href="#cidade">Sair da fábrica</a></div>
     <div class="teclas" data-lugar="servidores" hidden><a href="#cidade/fabrica">Voltar às prensas</a><a href="#cidade">Sair do prédio</a></div>
+    <div class="teclas" data-lugar="armario" hidden><a id="armario-antes">Armário anterior</a><a id="armario-depois">Armário seguinte</a><a class="larga" href="#cidade/servidores">Voltar à sala</a></div>
     <div class="teclas" data-lugar="underground" hidden><a href="#cidade">Voltar à superfície</a></div>
     <div class="teclas">
       <button id="crescer" data-lugar="cidade">Ver crescer</button>

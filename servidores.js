@@ -101,6 +101,8 @@ export class Servidores extends Mundo {
     this.conteudos = []               // o que cada armário guarda: { nomes, de, ate, cor }
     this.quente = null                // o armário a aquecer: { i, golpes, vida }
     this.info = null                  // o armário que se abriu: { i, t, texto }
+    this.dormentes = []               // os projetos parados, cada um a dormir em cima do seu armário: { nome, i, ocupa }
+    this.mimo = false                 // estão a fazer festinhas ao Clawd
   }
 
   /** Os tokens de sempre, por ordem, divididos pelos armários: cada um sabe de que projetos e dias são os seus. */
@@ -109,15 +111,18 @@ export class Servidores extends Mundo {
     let soma = 0
     for (const [dia, nome, , n] of obras) {
       for (let i = Math.floor(soma / POR_ARMARIO), fim = soma + n; i * POR_ARMARIO < fim && i < ARMARIOS.length; i++) {
-        const daqui = Math.min(fim, (i + 1) * POR_ARMARIO) - Math.max(soma, i * POR_ARMARIO), a = c[i] ??= { tokens: {}, de: dia, ate: dia }
+        const daqui = Math.min(fim, (i + 1) * POR_ARMARIO) - Math.max(soma, i * POR_ARMARIO), a = c[i] ??= { tokens: {}, partes: {}, de: dia, ate: dia }
         a.tokens[nome] = (a.tokens[nome] ?? 0) + daqui
+        const k = `${dia}|${nome}`
+        a.partes[k] = (a.partes[k] ?? 0) + daqui
         a.ate = dia
       }
       soma += n
     }
     this.conteudos = c.map(a => {
       const nomes = Object.entries(a.tokens).sort((x, y) => y[1] - x[1]).map(([n]) => n)
-      return { nomes, de: a.de, ate: a.ate, cor: FACHADAS[Math.abs(sementeDe(nomes[0])) % FACHADAS.length] }
+      const partes = Object.entries(a.partes).map(([k, tokens]) => { const [dia, nome] = k.split('|'); return { dia, nome, tokens } })
+      return { nomes, partes, de: a.de, ate: a.ate, cor: FACHADAS[Math.abs(sementeDe(nomes[0])) % FACHADAS.length] }
     })
   }
 
@@ -137,7 +142,13 @@ export class Servidores extends Mundo {
 
   abrir(i, texto) { this.info = { i, t: 4, texto } }
 
-  dados({ total, dias, porMinuto, escritos, ativos, obras }) {
+  /** O armário de cada projeto é o mais recente onde ele é o principal, ou senão onde aparece. */
+  casa(nome) {
+    for (const ok of [c => c.nomes[0] === nome, c => c.nomes.includes(nome)]) for (let i = Math.min(this.armarios, this.conteudos.length) - 1; i >= 0; i--) if (ok(this.conteudos[i])) return i
+    return -1
+  }
+
+  dados({ total, dias, porMinuto, escritos, ativos, obras, projetos = [] }) {
     if (obras.length !== this.obras?.length || total !== this.total) this.arrumar(obras)
     this.obras = obras
     const n = Math.min(ARMARIOS.length, Math.floor(total / POR_ARMARIO))
@@ -153,6 +164,10 @@ export class Servidores extends Mundo {
       return antes.get(chave) ?? { chave, nome, s: Math.random() * 120, v: .7 + Math.random() * .6, fase: Math.random() * 7, salto: 0 }
     })
     this.nomes = [...new Set(ativos)]
+    this.projetos = projetos
+    // Os Clawds dos projetos que não estão a trabalhar dormem em cima do armário de cada um.
+    const casas = projetos.filter(p => !p.aAndar).map(p => ({ nome: p.nome, i: this.casa(p.nome) })).filter(d => d.i >= 0)
+    this.dormentes = casas.map(d => ({ ...d, lado: casas.filter(o => o.i === d.i).indexOf(d) }))
     this.mudou = true
   }
 
@@ -173,6 +188,7 @@ export class Servidores extends Mundo {
     for (const p of this.presentes) if (!p.voa && this.dentro(x, y, p.x - .7, p.y - .7, 0, 1.4, 1.4, 1.6)) return dar({ tipo: 'presente', p }, p.x, p.y, 1.2)
     const em = r => r && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]
     for (const m of this.minis) { const [a, b] = this.posMini(m); if (em(m.ocupa)) return dar({ tipo: 'mini', m }, a, b, 1.8) }
+    for (const d of this.dormentes) if (em(d.ocupa)) { const [a, b] = ARMARIOS[d.i]; return dar({ tipo: 'dormente', d }, a + 1, b + 1, 5.4) }
     for (let i = this.armarios - 1; i >= 0; i--) {
       const [a, b] = ARMARIOS[i]
       if (b > 35 && this.dentro(x, y, a, b, 0, 2, 2, 4)) return dar({ tipo: 'armario', i }, a + 1, b + 1, 4)
@@ -195,6 +211,16 @@ export class Servidores extends Mundo {
   }
 
   saltarMini(m) { m.salto = 1; m.fala = 2.5 }
+
+  /** O Clawd responde a uma pergunta. `festa` e `mimo` fazem-no dançar ou ficar todo contente. */
+  dizer(texto, { festa, coracoes } = {}) {
+    this.fala = { texto, t: Math.max(3.5, texto.length / 12) }
+    if (!this.salto.z) this.salto.v = 6
+    this.contente = 1.5
+    if (festa) this.festa = 3.5
+    if (coracoes) for (let k = 0; k < 10; k++) this.zs.push({ texto: '♥', x: 22 + Math.random() * 18, y: 26, z: 12 + Math.random() * 4, t: -Math.random() * .5, coracao: true })
+    this.mudou = true
+  }
 
   /** Apanharam um token que o Clawd tinha atirado. */
   /** Um número a subir por cima de um armário. */
@@ -267,7 +293,10 @@ export class Servidores extends Mundo {
       if (m.fala) m.fala = Math.max(0, m.fala - dt)
     }
     // De vez em quando um armário aquece. Arrefece sozinho, mas quem o arrefecer primeiro ganha tokens.
-    if (!this.dorme && !this.quente && this.armarios && Math.random() < dt / 35) this.quente = { i: Math.floor(Math.random() * this.armarios), golpes: 0, vida: 30, bate: 0 }
+    if (!this.dorme && !this.quente && this.armarios && Math.random() < dt / 35) {
+      this.quente = { i: Math.floor(Math.random() * this.armarios), golpes: 0, vida: 30, bate: 0 }
+      if (!this.fala) this.fala = { texto: `O armário ${this.quente.i + 1} está a aquecer!`, t: 3 }
+    }
     if (this.quente) {
       const q = this.quente, [x, y] = ARMARIOS[q.i]
       q.bate = Math.max(0, q.bate - dt * 5)
@@ -275,6 +304,15 @@ export class Servidores extends Mundo {
       else if (Math.random() < dt * 6) this.pulverizar(x + .5 + Math.random(), y + 1, 4.2, [90, 90, 96], 1, .5)
     }
     if (this.info && (this.info.t -= dt) <= 0) this.info = null
+    for (const d of this.dormentes) {
+      if (d.acordado > 0) d.acordado -= dt
+      else if (Math.random() < dt * .05) { const [x, y] = ARMARIOS[d.i]; this.zs.push({ texto: 'z', x: x + .6, y: y + 1, z: 5.6, t: 0 }) }
+    }
+    // Festinhas: corações a subir e o Clawd todo contente.
+    if (this.mimo) {
+      this.contente = Math.max(this.contente, .4)
+      if (Math.random() < dt * 8) this.zs.push({ texto: '♥', x: 22 + Math.random() * 18, y: 26, z: 13 + Math.random() * 2, t: 0, coracao: true })
+    }
     for (const g of this.ganhos) g.t += dt / 1.2
     this.ganhos = this.ganhos.filter(g => g.t < 1)
   }
@@ -306,6 +344,7 @@ export class Servidores extends Mundo {
     const c = this.conteudos[i]                           // a etiqueta da cor do projeto que lá está
     if (c && sobe === undefined) this.caixa(x + .25, y + 1.72, 4, 1.5, .28, .06, c.cor)
     if (quente) this.luzir(x + 1, y + 2, 2.4, 4, .45 + Math.sin(this.tempo * 9) * .15)
+    for (const d of this.dormentes) if (d.i === i && sobe === undefined) d.ocupa = desenharClawd(this, x + 1 + d.lado * .7, y + 1 + d.lado * .3, 4, .11, { olhos: d.acordado > 0 ? 'abertos' : 'fechados', sombra: false })
   }
 
   teclado() {
@@ -382,8 +421,9 @@ export class Servidores extends Mundo {
     for (const o of this.ordenar(objetos)) o.desenhar()
     for (const p of this.presentes) if (p.voa) this.token(p)
     this.desenharPoeira()
-    this.subirGanhos(this.zs.filter(z => !z.nota), '#d8e6ff', '#1a2030')
+    this.subirGanhos(this.zs.filter(z => !z.nota && !z.coracao), '#d8e6ff', '#1a2030')
     this.subirGanhos(this.zs.filter(z => z.nota), '#ffd468')
+    this.subirGanhos(this.zs.filter(z => z.coracao), '#ff7a8a', '#3a1018')
     this.subirGanhos(this.ganhos)
     // O nome de cada sessão por cima do seu Clawd. Quando lhe tocam, aparece num balão.
     const g2 = this.g, n = this.nitidez
@@ -394,7 +434,7 @@ export class Servidores extends Mundo {
     g2.fillStyle = '#f4f1e6'
     for (const m of this.minis) {
       const [a, b] = this.posMini(m), [u, v] = this.ponto(a, b, 4.6 + (m.salto ? Math.sin(m.salto * Math.PI) * 1.6 : 0))
-      if (m.fala) { this.escrever(m.nome, a, b, 5.6, '#191817', '#f4f1e6'); continue }
+      if (m.fala) { this.escrever(m.texto ?? m.nome, a, b, 5.6, '#191817', '#f4f1e6'); continue }
       g2.strokeText(m.nome, u, v); g2.fillText(m.nome, u, v)
     }
     if (this.quente && this.info?.i !== this.quente.i) { const [x, y] = ARMARIOS[this.quente.i]; this.escrever(`A aquecer! ${3 - this.quente.golpes}`, x + 1, y + 1, 5.2, '#fff', '#a8321e') }

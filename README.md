@@ -84,9 +84,14 @@ then one overheats: click it three times to cool it down and earn tokens. One wa
 
 In the middle is Clawd, and Clawd is Claude. He types while Claude is working and sleeps
 when it stops. Every Claude Code session open right now walks around the room as a small
-Clawd with its project's name. Click him to hear what he has to say, five times for a
-party, and catch the tokens he throws to add them to the vault. There is another small
-Clawd on the factory roof.
+Clawd with its project's name, and the projects that are resting sleep on top of their own
+rack. Click Clawd to hear what he has to say, five times for a party, or hold the button
+down to pet him. You can also type a question for him, about today's tokens, the record or
+your projects, or ask for a joke. Catch the tokens he throws to add them to the vault.
+There is another small Clawd on the factory roof.
+
+Click a rack to go inside. Each drawer holds one project's tokens from one day, the
+project's Clawd has its bed there, and every rack hides one forgotten token a day.
 
 ![The server room, with Clawd in the middle and two sessions walking around](docs/servidores.jpg)
 

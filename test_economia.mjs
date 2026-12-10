@@ -237,6 +237,17 @@ test('o token que o Clawd atira vai para o cofre', () => {
   assert.equal(ec.arrefecerArmario(e), 2 * ec.valorPresente(e))
 })
 
+test('o token esquecido de cada armário só se apanha uma vez por dia', () => {
+  const e = ec.nova(inicio), antes = e.cofre
+  assert.ok(ec.esquecidoPorAchar(e, 'd1', 3))
+  assert.equal(ec.acharEsquecido(e, 'd1', 3), ec.valorEsquecido(e))
+  assert.equal(ec.acharEsquecido(e, 'd1', 3), 0)
+  assert.equal(e.cofre, antes + ec.valorEsquecido(e))
+  assert.ok(ec.esquecidoPorAchar(e, 'd1', 4) && ec.esquecidoPorAchar(e, 'd2', 3))
+  const { esquecidos, ...sem } = ec.nova(inicio)
+  assert.deepEqual(ec.carregar(structuredClone(sem), inicio).esquecidos, { dia: '', vistos: [] })        // jogos guardados antes disto
+})
+
 test('a página fechada dá quase o mesmo que a página aberta', () => {
   const a = ec.nova(inicio), b = ec.nova(inicio)
   correr(a, 300, { porMinuto: 5e4 })
