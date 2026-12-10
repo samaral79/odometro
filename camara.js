@@ -42,7 +42,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     cenas.fabrica.dados({ nivel: e.fabrica.nivel, luz: e.luz.nivel, ritmo: dados.porMinuto, custo: milhoes(ec.precoFabrica(e)), pode: e.cofre >= ec.precoFabrica(e) })
     const ativos = [...dados.projetos, ...dados.soltas].filter(p => p.aAndar).map(p => p.nome)
     while (ativos.length < Math.min(6, dados.aAndar)) ativos.push('Outra sessão')
-    cenas.servidores.dados({ total: dados.total, dias: dados.dias, porMinuto: dados.porMinuto, escritos: dados.escritosPorMinuto, ativos: ativos.slice(0, 6) })
+    cenas.servidores.dados({ total: dados.total, dias: dados.dias, porMinuto: dados.porMinuto, escritos: dados.escritosPorMinuto, ativos: ativos.slice(0, 6), obras: dados.obras })
     andar = Math.min(andar, e.minas.andares - 1)
     cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, partidos: ec.partidos(e, hoje(), andar), dia: hoje(), nivel: e.esgoto.nivel, andar, mineiros: e.minas.mineiros })
     if (agora - guardado > 5000) salvar()
@@ -185,6 +185,16 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     texto('clawd-dica', dados.porMinuto ? 'Quando ele atirar um token, apanha-o com um clique.' : 'Acorda quando o Claude voltar a trabalhar.')
   }
 
+  /** O que um armário guarda: de que projetos e de que dias são os seus tokens. */
+  function guarda(i, curto) {
+    const c = cenas.servidores.conteudos[i]
+    if (!c) return `${milhoes(POR_ARMARIO)} de tokens`
+    const mesmoMes = c.de.slice(0, 7) === c.ate.slice(0, 7)                    // "7 a 8 de novembro", sem repetir o mês
+    const quando = c.de === c.ate ? diaPorExtenso(c.de) : `${mesmoMes ? +c.de.slice(8) : diaPorExtenso(c.de)} a ${diaPorExtenso(c.ate)}`
+    const quem = c.nomes.length > 2 ? `${c.nomes.slice(0, 2).join(', ')} e mais ${c.nomes.length - 2}` : c.nomes.join(' e ')
+    return curto ? `${quem}, ${quando}` : `${milhoes(POR_ARMARIO)} de tokens de ${quem}, de ${quando}`
+  }
+
   /** O que o Clawd diz quando lhe tocam. Vai variando, e fala sempre de números a sério. */
   let conversa = 0
   function frase() {
@@ -283,7 +293,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       clawd: !cenas.servidores.fala && ['Clawd', dados.porMinuto ? 'Está a trabalhar. Clica para falar com ele' : 'Está a dormir. Clica para o acordar um bocadinho'],
       mini: [o.m?.nome, 'Uma sessão do Claude a trabalhar agora'],
       presente: ['Token', `Clica para apanhar ${mil(ec.valorPresente(e))}`],
-      armario: ['Armário de servidores', `Cada um são ${milhoes(POR_ARMARIO)} de tokens que gastaste`],
+      armario: cenas.servidores.quente?.i === o.i ? ['Armário a aquecer', `Clica 3 vezes para o arrefecer e ganhas ${mil(ec.valorArrefecer(e))}`] : [`Armário ${o.i + 1}`, guarda(o.i)],
     }[o.tipo]
     if (onde === 'fabrica') return melhorar ? ['Comprar prensa', `Cunha mais ${numero(ec.BONUS * 100)}%, custa ${milhoes(ec.precoFabrica(e))}${e.cofre < ec.precoFabrica(e) ? ' e ainda não tens' : ''}`] : [`Prensa ${o + 1}`, `Clica para cunhar ${mil(ec.valorCunho(e))}`]
     if (comprar) return [`Comprar ${NOMES[onde][1]}`, `Custa ${milhoes(ec.precoMaquina(e, onde))}${e.cofre < ec.precoMaquina(e, onde) ? ' e ainda não tens' : ''}`]
@@ -305,7 +315,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     cenas.servidores.rato = ev ? [ev.offsetX * cenas.servidores.nitidez, ev.offsetY * cenas.servidores.nitidez] : null
     const diz = p && descrever(p)
     etiqueta.hidden = !diz
-    terreno.style.cursor = p && typeof p.o !== 'object' && p.o !== 'cofre' || p?.o.especie || ['clawd', 'mini', 'presente'].includes(p?.o.tipo) ? 'pointer' : ''
+    terreno.style.cursor = p && typeof p.o !== 'object' && p.o !== 'cofre' || p?.o.especie || ['clawd', 'mini', 'presente', 'armario'].includes(p?.o.tipo) ? 'pointer' : ''
     if (!diz) return
     const [nome, resto] = diz
     etiqueta.replaceChildren(elemento('strong', nome), resto)
@@ -320,7 +330,10 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       const s = cenas.servidores
       if (p.o.tipo === 'clawd') s.tocar(frase())
       else if (p.o.tipo === 'mini') s.saltarMini(p.o.m)
-      else if (p.o.tipo === 'presente') { const v = fazer(ec.apanharPresente); if (v) s.apanhar(p.o.p, `+${mil(v)}`) }
+      else if (p.o.tipo === 'armario') {
+        if (s.quente?.i !== p.o.i) s.abrir(p.o.i, guarda(p.o.i, true))
+        else if (s.arrefecer(p.o.i)) { const v = fazer(ec.arrefecerArmario); if (v) s.ganharEm(p.o.i, `+${mil(v)}`) }
+      } else if (p.o.tipo === 'presente') { const v = fazer(ec.apanharPresente); if (v) s.apanhar(p.o.p, `+${mil(v)}`) }
     } else if (onde === 'fabrica') p.melhorar ? fazer(ec.melhorarFabrica) : cunhar(p.o)
     else if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
     else if (['luz', 'agua', 'fabrica'].includes(p.o)) location.hash = `cidade/${p.o}`

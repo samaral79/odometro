@@ -1,7 +1,8 @@
 // A sala dos servidores, no prédio da Anthropic. No meio está o Clawd, e o Clawd é o Claude:
 // trabalha quando o Claude está a trabalhar, dorme quando ele para, e cada sessão aberta é um Clawd pequenino.
 
-import { Mundo, OURO } from './blocos.js'
+import { FACHADAS, Mundo, OURO } from './blocos.js'
+import { sementeDe } from './planta.js'
 import { escreverTexto, larguraTexto } from './fabrica.js'
 
 const X = 60, Y = 46, PAREDE = 12
@@ -10,11 +11,11 @@ const CLAWD = ['..############..', '..##.######.##..', '################', '..##
 const OLHOS = [4, 11]
 const BARRO = [217, 119, 87]
 const ESCURO = [26, 22, 22]
-const S = 2.3                                             // blocos por cada píxel do Clawd grande
+const S = 1.75                                            // blocos por cada píxel do Clawd grande
 const GIGANTE = { x: 14, y: 18, l: 32, c: 12 }      // o espaço que o Clawd grande ocupa no chão
 const TECLADO = { x: 18, y: 31, l: 24, c: 3 }
 const VOLTA = { x0: 12, y0: 13, x1: 48, y1: 36.5 }        // por onde andam os Clawds pequenos
-const PEQUENO = .45                                       // blocos por píxel de um Clawd pequeno
+const PEQUENO = .36                                       // blocos por píxel de um Clawd pequeno
 export const POR_ARMARIO = 1e8                            // tokens que cada armário representa
 
 /** Os armários, pela ordem em que aparecem: primeiro ao fundo, depois dos lados e por fim à frente. */
@@ -51,27 +52,27 @@ const corridas = linha => {
 
 /**
  * O Clawd, desenhado em píxeis e virado para quem vê, como uma figura de papel com espessura.
- * Fica de pé no ponto (x, y, z); `k` é o tamanho de cada píxel em blocos. Devolve o retângulo que ocupa no ecrã.
+ * Fica de pé no ponto (x, y, z); `k` é a largura de cada píxel em blocos. Como no Claude Code, cada píxel é o dobro de alto. Devolve o retângulo que ocupa no ecrã.
  * `olhos` é 'abertos', 'fechados' ou 'contentes'; `bracos` levanta os braços; `olhar` desvia os olhos, de -1 a 1.
  */
 export function desenharClawd(m, x, y, z, k, { olhos = 'abertos', bracos = [0, 0], olhar = [0, 0], sombra = true } = {}) {
-  const g = m.g, P = k * m.q, [cx, cy] = m.ponto(x, y, z), e = P * .55, esq = cx - 8 * P
+  const g = m.g, P = k * m.q, H = 2 * P, [cx, cy] = m.ponto(x, y, z), e = P * .55, esq = cx - 8 * P
   if (sombra) {
     g.fillStyle = 'rgb(0 0 0 / .22)'
     g.beginPath(); g.ellipse(cx + e / 2, m.ponto(x, y, 0)[1], 8.5 * P, 2.2 * P, 0, 0, 7); g.fill()
   }
-  const sitio = (i, r) => [esq + i * P, cy - (5 - r) * P - (r === 2 && (i < 2 || i > 13) ? bracos[i < 2 ? 0 : 1] * P * .7 : 0)]
+  const sitio = (i, r) => [esq + i * P, cy - (5 - r) * H - (r === 2 && (i < 2 || i > 13) ? bracos[i < 2 ? 0 : 1] * H * .5 : 0)]
   const pixel = (a, b, l, h) => g.fillRect(Math.round(a), Math.round(b), Math.max(1, Math.round(a + l) - Math.round(a)), Math.max(1, Math.round(b + h) - Math.round(b)))
   for (const [dx, dy, cor] of [[e, -e * .55, m.tom(BARRO, .62)], [0, 0, m.tom(BARRO, 1)]]) {               // primeiro o lado, depois a frente
     g.fillStyle = cor
-    CLAWD.forEach((linha, r) => { for (let i = 0; i < 16; i++) if (linha[i] === '#' || (r === 1 && OLHOS.includes(i))) { const [a, b] = sitio(i, r); pixel(a + dx, b + dy, P, P) } })
+    CLAWD.forEach((linha, r) => { for (let i = 0; i < 16; i++) if (linha[i] === '#' || (r === 1 && OLHOS.includes(i))) { const [a, b] = sitio(i, r); pixel(a + dx, b + dy, P, H) } })
   }
   g.fillStyle = m.tom(BARRO, 1.14)                        // a luz de cima
-  pixel(esq + 2 * P, cy - 5 * P, 12 * P, P * .2)
+  pixel(esq + 2 * P, cy - 5 * H, 12 * P, H * .1)
   const [ox, oz] = olhar, alto = olhos === 'fechados' ? .22 : olhos === 'contentes' ? .4 : 1, desce = olhos === 'fechados' ? .62 : 0
   g.fillStyle = 'rgb(26 22 22)'
-  for (const i of OLHOS) { const [a, b] = sitio(i, 1); pixel(a + ox * P * .3, b + desce * P - oz * P * .22, P, alto * P) }
-  return [esq, cy - 5 * P - e - P, 16 * P + e, 5 * P + e + P]
+  for (const i of OLHOS) { const [a, b] = sitio(i, 1); pixel(a + ox * P * .3, b + desce * H - oz * H * .2, P, alto * H) }
+  return [esq, cy - 5 * H - e - H, 16 * P + e, 5 * H + e + H]
 }
 
 export class Servidores extends Mundo {
@@ -97,9 +98,48 @@ export class Servidores extends Mundo {
     this.rato = null
     this.dorme = true
     this.dias = []
+    this.conteudos = []               // o que cada armário guarda: { nomes, de, ate, cor }
+    this.quente = null                // o armário a aquecer: { i, golpes, vida }
+    this.info = null                  // o armário que se abriu: { i, t, texto }
   }
 
-  dados({ total, dias, porMinuto, escritos, ativos }) {
+  /** Os tokens de sempre, por ordem, divididos pelos armários: cada um sabe de que projetos e dias são os seus. */
+  arrumar(obras) {
+    const c = []
+    let soma = 0
+    for (const [dia, nome, , n] of obras) {
+      for (let i = Math.floor(soma / POR_ARMARIO), fim = soma + n; i * POR_ARMARIO < fim && i < ARMARIOS.length; i++) {
+        const daqui = Math.min(fim, (i + 1) * POR_ARMARIO) - Math.max(soma, i * POR_ARMARIO), a = c[i] ??= { tokens: {}, de: dia, ate: dia }
+        a.tokens[nome] = (a.tokens[nome] ?? 0) + daqui
+        a.ate = dia
+      }
+      soma += n
+    }
+    this.conteudos = c.map(a => {
+      const nomes = Object.entries(a.tokens).sort((x, y) => y[1] - x[1]).map(([n]) => n)
+      return { nomes, de: a.de, ate: a.ate, cor: FACHADAS[Math.abs(sementeDe(nomes[0])) % FACHADAS.length] }
+    })
+  }
+
+  /** Um golpe no armário que está a aquecer. Devolve true quando fica frio. */
+  arrefecer(i) {
+    const q = this.quente
+    if (!q || q.i !== i) return false
+    q.golpes++
+    q.bate = 1
+    const [x, y] = ARMARIOS[i]
+    this.pulverizar(x + 1, y + 2, 2, [170, 220, 255], 10, 1)
+    if (q.golpes < 3) return false
+    this.quente = null
+    this.pulverizar(x + 1, y + 1, 4, [200, 235, 255], 30, 1.4)
+    return true
+  }
+
+  abrir(i, texto) { this.info = { i, t: 4, texto } }
+
+  dados({ total, dias, porMinuto, escritos, ativos, obras }) {
+    if (obras.length !== this.obras?.length || total !== this.total) this.arrumar(obras)
+    this.obras = obras
     const n = Math.min(ARMARIOS.length, Math.floor(total / POR_ARMARIO))
     if (this.carregado && n > this.armarios) for (let i = this.armarios; i < n; i++) {
       this.novos.set(i, 1)
@@ -138,7 +178,7 @@ export class Servidores extends Mundo {
       if (b > 35 && this.dentro(x, y, a, b, 0, 2, 2, 4)) return dar({ tipo: 'armario', i }, a + 1, b + 1, 4)
     }
     const { x: gx, y: gy, l, c } = GIGANTE
-    if (em(this.ocupa)) return dar({ tipo: 'clawd' }, gx + l / 2, gy + c - 4, 10 + this.salto.z)
+    if (em(this.ocupa)) return dar({ tipo: 'clawd' }, gx + l / 2, gy + c - 4, 14 + this.salto.z)
     for (let i = this.armarios - 1; i >= 0; i--) { const [a2, b] = ARMARIOS[i]; if (this.dentro(x, y, a2, b, 0, 2, 2, 4)) return dar({ tipo: 'armario', i }, a2 + 1, b + 1, 4) }
     return null
   }
@@ -157,6 +197,9 @@ export class Servidores extends Mundo {
   saltarMini(m) { m.salto = 1; m.fala = 2.5 }
 
   /** Apanharam um token que o Clawd tinha atirado. */
+  /** Um número a subir por cima de um armário. */
+  ganharEm(i, texto) { const [x, y] = ARMARIOS[i]; this.ganhos.push({ texto, x, y, z: 4.5, t: 0 }) }
+
   apanhar(p, texto) {
     this.presentes = this.presentes.filter(o => o !== p)
     this.pulverizar(p.x, p.y, .5, OURO, 18, 1)
@@ -195,13 +238,13 @@ export class Servidores extends Mundo {
     if ((this.piscar -= dt) < -.14) this.piscar = 2.5 + Math.random() * 4
 
     // A dormir, sobem Zzz. Acordado, de vez em quando atira um token para o chão.
-    if (this.dorme && Math.random() < dt * .9) this.zs.push({ texto: Math.random() < .3 ? 'Z' : 'z', x: 34 + Math.random() * 4, y: 26, z: 10.5, t: 0 })
+    if (this.dorme && Math.random() < dt * .9) this.zs.push({ texto: Math.random() < .3 ? 'Z' : 'z', x: 34 + Math.random() * 4, y: 26, z: 15, t: 0 })
     for (const z of this.zs) z.t += dt / 2.6
     this.zs = this.zs.filter(z => z.t < 1)
     if (!this.dorme && this.presentes.length < 3 && Math.random() < dt / 11) {
       const lados = [[16 + Math.random() * 28, 35.2 + Math.random() * 1.6], [11 + Math.random() * 2, 16 + Math.random() * 18], [47 + Math.random() * 2, 16 + Math.random() * 18]]
       const para = lados[Math.floor(Math.random() * 3)]
-      this.presentes.push({ de: [30, 26, 8], para, x: 30, y: 24, z: 11, t: 0, voa: true, vida: 10 })
+      this.presentes.push({ de: [30, 26, 11], para, x: 30, y: 24, z: 11, t: 0, voa: true, vida: 10 })
       this.bracos = [1.6, 1.6]
     }
     for (const p of this.presentes) {
@@ -223,6 +266,15 @@ export class Servidores extends Mundo {
       m.salto = Math.max(0, m.salto - dt * 1.6)
       if (m.fala) m.fala = Math.max(0, m.fala - dt)
     }
+    // De vez em quando um armário aquece. Arrefece sozinho, mas quem o arrefecer primeiro ganha tokens.
+    if (!this.dorme && !this.quente && this.armarios && Math.random() < dt / 35) this.quente = { i: Math.floor(Math.random() * this.armarios), golpes: 0, vida: 30, bate: 0 }
+    if (this.quente) {
+      const q = this.quente, [x, y] = ARMARIOS[q.i]
+      q.bate = Math.max(0, q.bate - dt * 5)
+      if ((q.vida -= dt) <= 0) this.quente = null
+      else if (Math.random() < dt * 6) this.pulverizar(x + .5 + Math.random(), y + 1, 4.2, [90, 90, 96], 1, .5)
+    }
+    if (this.info && (this.info.t -= dt) <= 0) this.info = null
     for (const g of this.ganhos) g.t += dt / 1.2
     this.ganhos = this.ganhos.filter(g => g.t < 1)
   }
@@ -247,10 +299,13 @@ export class Servidores extends Mundo {
   }
 
   armario(i) {
-    const v = this.dorme ? 'Dorme' : String((Math.floor(this.tempo * (1.5 + 5 * Math.min(1, (this.porMinuto ?? 0) / 2e6))) + i * 7) % 3)
+    const quente = this.quente?.i === i, v = quente ? 'Quente' : this.dorme ? 'Dorme' : String((Math.floor(this.tempo * (1.5 + 5 * Math.min(1, (this.porMinuto ?? 0) / 2e6))) + i * 7) % 3)
     const img = this.imagens[`rack${v}`] ??= this.montar([0, 1, 2, 3].flatMap(z => [[0, 0, z], [1, 0, z], [0, 1, z], [1, 1, z]].map(([x, y]) => [x, y, z, `rack${v}`])), 2, 2, 4)
-    const [x, y] = ARMARIOS[i], sobe = this.novos.get(i)
-    this.colar(img, x, y, 0, sobe === undefined ? 1 : Math.max(.02, 1 - sobe))
+    const [x, y] = ARMARIOS[i], sobe = this.novos.get(i), treme = quente ? Math.sin(this.tempo * 40) * .06 * (1 + this.quente.bate * 3) : 0
+    this.colar(img, x + treme, y - treme, 0, sobe === undefined ? 1 : Math.max(.02, 1 - sobe))
+    const c = this.conteudos[i]                           // a etiqueta da cor do projeto que lá está
+    if (c && sobe === undefined) this.caixa(x + .25, y + 1.72, 4, 1.5, .28, .06, c.cor)
+    if (quente) this.luzir(x + 1, y + 2, 2.4, 4, .45 + Math.sin(this.tempo * 9) * .15)
   }
 
   teclado() {
@@ -338,11 +393,13 @@ export class Servidores extends Mundo {
     g2.strokeStyle = 'rgb(18 20 24 / .85)'
     g2.fillStyle = '#f4f1e6'
     for (const m of this.minis) {
-      const [a, b] = this.posMini(m), [u, v] = this.ponto(a, b, 3.6 + (m.salto ? Math.sin(m.salto * Math.PI) * 1.6 : 0))
-      if (m.fala) { this.escrever(m.nome, a, b, 4.6, '#191817', '#f4f1e6'); continue }
+      const [a, b] = this.posMini(m), [u, v] = this.ponto(a, b, 4.6 + (m.salto ? Math.sin(m.salto * Math.PI) * 1.6 : 0))
+      if (m.fala) { this.escrever(m.nome, a, b, 5.6, '#191817', '#f4f1e6'); continue }
       g2.strokeText(m.nome, u, v); g2.fillText(m.nome, u, v)
     }
-    if (this.fala) this.escrever(this.fala.texto, GIGANTE.x + GIGANTE.l / 2, GIGANTE.y + GIGANTE.c - 4, 12 + this.salto.z, '#191817', '#f4f1e6')
+    if (this.quente && this.info?.i !== this.quente.i) { const [x, y] = ARMARIOS[this.quente.i]; this.escrever(`A aquecer! ${3 - this.quente.golpes}`, x + 1, y + 1, 5.2, '#fff', '#a8321e') }
+    if (this.info) { const [x, y] = ARMARIOS[this.info.i]; this.escrever(this.info.texto, x + 1, y + 1, 5.2, '#191817', '#f4f1e6') }
+    if (this.fala) this.escrever(this.fala.texto, GIGANTE.x + GIGANTE.l / 2, GIGANTE.y + GIGANTE.c - 4, 16.5 + this.salto.z, '#191817', '#f4f1e6')
   }
 
   token(p) {

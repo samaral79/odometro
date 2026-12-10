@@ -236,6 +236,10 @@ export const melhorarFabrica = e => e.fabrica.nivel < PRENSAS && pagar(e, precoF
 export const valorPresente = e => Math.round(20 * escala(e))
 export function apanharPresente(e) { receber(e, valorPresente(e)); return valorPresente(e) }
 
+/** Arrefecer um armário a aquecer na sala dos servidores. */
+export const valorArrefecer = e => 2 * valorPresente(e)
+export function arrefecerArmario(e) { receber(e, valorArrefecer(e)); return valorArrefecer(e) }
+
 export const valorCunho = e => Math.round(3 * e.fabrica.nivel * escala(e))
 /** Uma pancada da prensa, à mão. */
 export function cunhar(e) {

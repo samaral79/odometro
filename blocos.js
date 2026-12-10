@@ -59,6 +59,7 @@ const TEXTURAS = {
 Object.assign(TEXTURAS, {
   piso: (u, v, face, r) => face !== 'c' ? grao([120, 124, 132], .05)(u, v, face, r) : !u || !v ? [118, 122, 130] : u % 2 && v % 2 && (u + v) % 4 === 2 ? [88, 92, 100] : grao([182, 186, 192], .02)(u, v, face, r),
   tecla: (u, v, face, r) => !u || !v || u === 7 || v === 7 ? [70, 72, 78] : face === 'c' ? [226, 224, 218] : [176, 174, 168],
+  rackQuente: (u, v, face, r) => face === 'e' && u > 3 && u < 7 && !(v % 2) ? acesa([255, 60 + ruido(u, v, 3, 1) * 60, 40]) : TEXTURAS.rack0(u, v, face === 'e' ? 'x' : face, r),
   rackDorme: (u, v, face, r) => face !== 'e' ? TEXTURAS.rack0(u, v, face, r) : u === 6 && v === 2 ? acesa([150, 40, 30]) : TEXTURAS.rack0(u, v, 'x', r),
   marfim: (u, v, face, r) => grao([240, 236, 224], .025)(u, v, face, r).map(c => c * (face !== 'c' && (v === 7 || !u) ? .92 : 1)),
   marfimJanela: (u, v, face, r) => face !== 'c' && u > 1 && u < 6 && v > 0 && v < 7 ? (u + v === 6 ? [140, 150, 156] : [84, 92, 100]) : TEXTURAS.marfim(u, v, face, r),

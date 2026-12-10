@@ -79,7 +79,8 @@ You can buy up to ten presses, or click one to mint by hand. Without power they 
 ### Server room
 
 The factory also has a server room. Each rack stands for 100 million tokens, so the room
-fills up as you use Claude. One wall shows your total and the other your tokens per day.
+fills up as you use Claude. Click a rack to see which projects and days it holds. Now and
+then one overheats: click it three times to cool it down and earn tokens. One wall shows your total and the other your tokens per day.
 
 In the middle is Clawd, and Clawd is Claude. He types while Claude is working and sleeps
 when it stops. Every Claude Code session open right now walks around the room as a small
