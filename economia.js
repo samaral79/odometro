@@ -232,6 +232,10 @@ export const escavar = e => e.minas.andares < ANDARES.length && pagar(e, precoAn
 
 export const precoFabrica = e => 8000 * escala(e) * 1.6 ** (e.fabrica.nivel - 1)
 export const melhorarFabrica = e => e.fabrica.nivel < PRENSAS && pagar(e, precoFabrica(e)) && !!++e.fabrica.nivel
+/** Um token que o Clawd atira na sala dos servidores, para quem o apanhar. */
+export const valorPresente = e => Math.round(20 * escala(e))
+export function apanharPresente(e) { receber(e, valorPresente(e)); return valorPresente(e) }
+
 export const valorCunho = e => Math.round(3 * e.fabrica.nivel * escala(e))
 /** Uma pancada da prensa, à mão. */
 export function cunhar(e) {

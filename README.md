@@ -76,6 +76,19 @@ You can buy up to ten presses, or click one to mint by hand. Without power they 
 
 ![Inside the token factory, with presses and conveyor belts](docs/fabrica.jpg)
 
+### Server room
+
+The factory also has a server room. Each rack stands for 100 million tokens, so the room
+fills up as you use Claude. One wall shows your total and the other your tokens per day.
+
+In the middle is Clawd, and Clawd is Claude. He types while Claude is working and sleeps
+when it stops. Every Claude Code session open right now walks around the room as a small
+Clawd with its project's name. Click him to hear what he has to say, five times for a
+party, and catch the tokens he throws to add them to the vault. There is another small
+Clawd on the factory roof.
+
+![The server room, with Clawd in the middle and two sessions walking around](docs/servidores.jpg)
+
 ### Underground
 
 Choose **Ir para o underground** to go below the city. Hold the mouse button on any block to

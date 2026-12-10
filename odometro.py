@@ -25,7 +25,7 @@ ARMARIOS = {"projects", "projetos", "documents", "documentos", "downloads", "tra
 PAGINAS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     **{f"/{f}.js": (f"{f}.js", "text/javascript; charset=utf-8") for f in (
-        "painel", "estrada", "conducao", "camara", "guardado", "economia", "planta", "minas", "blocos", "cidade", "central", "fabrica", "subsolo")},
+        "painel", "estrada", "conducao", "camara", "guardado", "economia", "planta", "minas", "blocos", "cidade", "central", "fabrica", "servidores", "subsolo")},
 }
 
 # Muda quando o serviço arranca com ficheiros novos. As páginas abertas veem-no e recarregam-se.

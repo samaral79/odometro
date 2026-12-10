@@ -10,28 +10,39 @@ const LETRAS = {
   A: ['.##.', '#..#', '####', '#..#', '#..#'], N: ['#..#', '##.#', '#.##', '#..#', '#..#'], T: ['###', '.#.', '.#.', '.#.', '.#.'],
   H: ['#..#', '#..#', '####', '#..#', '#..#'], R: ['###.', '#..#', '###.', '#.#.', '#..#'], O: ['.##.', '#..#', '#..#', '#..#', '.##.'],
   P: ['###.', '#..#', '###.', '#...', '#...'], I: ['#', '#', '#', '#', '#'], C: ['.###', '#...', '#...', '#...', '.###'],
+  K: ['#..#', '#.#.', '##..', '#.#.', '#..#'], E: ['###', '#..', '##.', '#..', '###'], S: ['.###', '#...', '.##.', '...#', '###.'],
+  D: ['###.', '#..#', '#..#', '#..#', '###.'], L: ['#..', '#..', '#..', '#..', '###'],
+  0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['###', '..#', '###', '#..', '###'],
+  3: ['###', '..#', '.##', '..#', '###'], 4: ['#.#', '#.#', '###', '..#', '..#'], 5: ['###', '#..', '###', '..#', '###'],
+  6: ['###', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'], 8: ['###', '#.#', '###', '#.#', '###'],
+  9: ['###', '#.#', '###', '..#', '###'],
 }
-const NOME = [...'ANTHROPIC']
-const COMPRIDO = NOME.reduce((n, l) => n + LETRAS[l][0].length + 1, -1)
+const letra = c => LETRAS[c.toUpperCase()]                  // o que não tem desenho conta como espaço
 
-/** Escreve o nome numa parede. `ponto(u, z)` diz onde fica, no ecrã, um sítio dessa parede. */
-function escreverNome(g, ponto, largura, meio, cor) {
-  const l = largura / COMPRIDO
+/** Quantos píxeis de largura tem um texto. */
+export const larguraTexto = texto => [...texto].reduce((n, c) => n + (letra(c) ? letra(c)[0].length + 1 : 2), -1)
+
+/** Escreve numa parede, em blocos. `ponto(u, z)` diz onde fica, no ecrã, um sítio dessa parede; `l` é o tamanho de um píxel. */
+export function escreverTexto(g, ponto, texto, l, meio, cor) {
   g.fillStyle = cor
   g.beginPath()
   let x = 0
-  for (const letra of NOME) {
-    LETRAS[letra].forEach((linha, v) => [...linha].forEach((c, u) => {
-      if (c !== '#') return
+  for (const c of texto) {
+    const desenho = letra(c)
+    if (!desenho) { x += 2; continue }
+    desenho.forEach((linha, v) => [...linha].forEach((p, u) => {
+      if (p !== '#') return
       const a = (x + u) * l, z = meio + (2.5 - v) * l
       const cantos = [ponto(a, z), ponto(a + l, z), ponto(a + l, z - l), ponto(a, z - l)]
       cantos.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py))
       g.closePath()
     }))
-    x += LETRAS[letra][0].length + 1
+    x += desenho[0].length + 1
   }
   g.fill()
 }
+
+const escreverNome = (g, ponto, largura, meio, cor) => escreverTexto(g, ponto, 'ANTHROPIC', largura / larguraTexto('ANTHROPIC'), meio, cor)
 
 // ---------------------------------------------------------------- o arranha-céus
 

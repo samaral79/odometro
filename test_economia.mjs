@@ -42,7 +42,7 @@ test('se a cidade cresce, precisa de mais', () => {
 
 test('o jogo não mexe nos tokens a sério', () => {
   const e = forte()
-  ec.partir(e, 'd1', 0, 'x', 'diamante'); ec.esmagar(e, 0); ec.cunhar(e); ec.melhorar(e, 'luz', 0); ec.aumentarCofre(e)
+  ec.partir(e, 'd1', 0, 'x', 'diamante'); ec.esmagar(e, 0); ec.cunhar(e); ec.apanharPresente(e); ec.melhorar(e, 'luz', 0); ec.aumentarCofre(e)
   assert.equal(e.total, T)
 })
 
@@ -228,6 +228,12 @@ test('a prensa trabalha à mão, mas só com luz, e a fábrica tem um nível má
   assert.equal(ec.melhorarFabrica(e), false)
   for (let i = 1; i < ec.PRENSAS; i++) { e.cofre = 1e12; assert.ok(ec.melhorarFabrica(e)) }
   assert.equal(ec.melhorarFabrica(e), false)
+})
+
+test('o token que o Clawd atira vai para o cofre', () => {
+  const e = ec.nova(inicio), antes = e.cofre
+  assert.equal(ec.apanharPresente(e), ec.valorPresente(e))
+  assert.equal(e.cofre, antes + ec.valorPresente(e))
 })
 
 test('a página fechada dá quase o mesmo que a página aberta', () => {

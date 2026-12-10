@@ -57,6 +57,9 @@ const TEXTURAS = {
   apagada: (u, v, face, r) => face !== 'c' && u > 0 && u < 7 && v > 2 && v < 7 ? [36, 34, 36] : TEXTURAS.pedregulho(u, v, face, r),
 }
 Object.assign(TEXTURAS, {
+  piso: (u, v, face, r) => face !== 'c' ? grao([120, 124, 132], .05)(u, v, face, r) : !u || !v ? [118, 122, 130] : u % 2 && v % 2 && (u + v) % 4 === 2 ? [88, 92, 100] : grao([182, 186, 192], .02)(u, v, face, r),
+  tecla: (u, v, face, r) => !u || !v || u === 7 || v === 7 ? [70, 72, 78] : face === 'c' ? [226, 224, 218] : [176, 174, 168],
+  rackDorme: (u, v, face, r) => face !== 'e' ? TEXTURAS.rack0(u, v, face, r) : u === 6 && v === 2 ? acesa([150, 40, 30]) : TEXTURAS.rack0(u, v, 'x', r),
   marfim: (u, v, face, r) => grao([240, 236, 224], .025)(u, v, face, r).map(c => c * (face !== 'c' && (v === 7 || !u) ? .92 : 1)),
   marfimJanela: (u, v, face, r) => face !== 'c' && u > 1 && u < 6 && v > 0 && v < 7 ? (u + v === 6 ? [140, 150, 156] : [84, 92, 100]) : TEXTURAS.marfim(u, v, face, r),
   marfimAceso: (u, v, face, r) => face !== 'c' && u > 1 && u < 6 && v > 0 && v < 7 ? acesa([255, 218, 142]) : TEXTURAS.marfim(u, v, face, r),
@@ -76,6 +79,15 @@ for (const [nome, cor, brilha] of [['carvao', [36, 36, 40]], ['ferro', [226, 178
   ['pedra', 'ardosia', 'basalto'].forEach((rocha, andar) => {
     TEXTURAS[nome + andar] = (u, v, face, r) => PINTAS.some(([a, b]) => a === u && b === v) ? brilha ? acesa(cor) : cor : TEXTURAS[rocha](u, v, face, r)
   })
+}
+// Os armários dos servidores: a frente tem luzinhas, e cada variante acende umas diferentes.
+for (let n = 0; n < 3; n++) TEXTURAS[`rack${n}`] = (u, v, face, r) => {
+  if (face === 'c') return grao([46, 48, 54], .05)(u, v, face, r)
+  if (face === 'd') return v % 2 ? [30, 32, 36] : [50, 52, 58]
+  if (!u || u === 7) return [72, 74, 80]
+  if (v % 2) return [26, 28, 32]
+  if (face === 'e' && u > 3 && u < 7 && ruido(u, v, n, 9) < .55) return acesa([[80, 224, 110], [90, 170, 255], [255, 170, 60]][Math.floor(ruido(v, u, n, 4) * 3)])
+  return [44, 46, 52]
 }
 for (const liga of [0, 1]) for (const [nome, x, y] of [['X', 1, 0], ['Y', 0, 1], ['XY', 1, 1]]) TEXTURAS[`cabo${nome}${liga}`] = cabo(x, y, liga)
 // Cada fachada tem três tons, e em cada um há parede (f), janela às escuras (j) e janela acesa (a).
@@ -288,15 +300,15 @@ export class Mundo {
   }
 
   /** Números a subir, como "+418 mil": { texto, x, y, z, t }, com t de 0 a 1. */
-  subirGanhos(ganhos) {
+  subirGanhos(ganhos, cor = '#ffd468', contorno = '#1c1408') {
     const g = this.g, n = this.nitidez
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.lineJoin = 'round'
     g.font = `700 ${20 * n}px "Nimbus Sans Narrow", "Arial Narrow", sans-serif`
     g.lineWidth = 5 * n
-    g.strokeStyle = '#1c1408'
-    g.fillStyle = '#ffd468'
+    g.strokeStyle = contorno
+    g.fillStyle = cor
     for (const o of ganhos) {
       const [a, b] = this.ponto(o.x + .5, o.y + .5, o.z), y = b - (14 + o.t * 46) * n
       g.globalAlpha = Math.min(1, 2 - o.t * 2)
@@ -304,6 +316,24 @@ export class Mundo {
       g.fillText(o.texto, a, y)
     }
     g.globalAlpha = 1
+  }
+
+  /**
+   * Põe por ordem de desenho caixas que estão no chão: { x0, y0, x1, y1 }. Uma caixa que fica atrás de outra,
+   * num dos eixos, desenha-se primeiro. Serve quando há objetos grandes e pequenos misturados.
+   */
+  ordenar(objetos) {
+    const antes = objetos.map(() => [])
+    for (let i = 0; i < objetos.length; i++) for (let j = i + 1; j < objetos.length; j++) {
+      const a = objetos[i], b = objetos[j]
+      const aAtras = a.x1 <= b.x0 || a.y1 <= b.y0, bAtras = b.x1 <= a.x0 || b.y1 <= a.y0
+      if (aAtras && !bAtras) antes[j].push(i)
+      else if (bAtras && !aAtras) antes[i].push(j)
+    }
+    const visto = new Uint8Array(objetos.length), ordem = []
+    const visitar = i => { if (visto[i]) return; visto[i] = 1; for (const k of antes[i]) visitar(k); ordem.push(objetos[i]) }
+    objetos.forEach((_, i) => visitar(i))
+    return ordem
   }
 
   pulverizar(x, y, z, cor, quantos, forca = 1) {

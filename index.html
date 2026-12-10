@@ -300,7 +300,7 @@
   <p id="data" hidden></p>
   <div id="camara">
     <div class="ecra">
-      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="underground" hidden>Underground</span></h2>
+      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="servidores" hidden>Sala dos servidores</span><span data-lugar="underground" hidden>Underground</span></h2>
       <div id="reserva"></div>
       <p class="dinheiro"><strong id="dinheiro"></strong> tokens</p>
       <dl><dt id="cabem"></dt><dd id="saldo"></dd></dl>
@@ -359,6 +359,15 @@
         <button class="compra" id="cunhar"></button>
         <button class="compra" id="mais-prensa"></button>
       </div>
+      <div data-lugar="servidores" hidden>
+        <small class="nota">O coração da fábrica. No meio está o Clawd: trabalha quando o Claude está a trabalhar, e cada sessão aberta é um Clawd pequenino.</small>
+        <dl>
+          <dt>O Clawd</dt><dd id="clawd-estado"></dd>
+          <dt>Armários</dt><dd id="armarios"></dd>
+          <dt>Sessões agora</dt><dd id="sessoes-agora"></dd>
+        </dl>
+        <small id="clawd-dica"></small>
+      </div>
       <div data-lugar="underground" hidden>
         <small class="nota">Carrega num bloco, sem largar, para o partir. Todos os dias há minério novo.</small>
         <div class="maquinas" id="andares" role="group" aria-label="Andar"><button value="0"></button><button value="1"></button><button value="2"></button></div>
@@ -383,7 +392,8 @@
     </div>
     <div class="teclas" data-lugar="luz" hidden><a href="#cidade">Sair da central</a></div>
     <div class="teclas" data-lugar="agua" hidden><a href="#cidade">Sair da central</a></div>
-    <div class="teclas" data-lugar="fabrica" hidden><a href="#cidade">Sair da fábrica</a></div>
+    <div class="teclas" data-lugar="fabrica" hidden><a href="#cidade/servidores">Sala dos servidores</a><a href="#cidade">Sair da fábrica</a></div>
+    <div class="teclas" data-lugar="servidores" hidden><a href="#cidade/fabrica">Voltar às prensas</a><a href="#cidade">Sair do prédio</a></div>
     <div class="teclas" data-lugar="underground" hidden><a href="#cidade">Voltar à superfície</a></div>
     <div class="teclas">
       <button id="crescer" data-lugar="cidade">Ver crescer</button>

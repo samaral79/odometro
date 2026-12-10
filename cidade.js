@@ -2,6 +2,7 @@
 
 import { FACHADAS, Mundo, OURO, ruido } from './blocos.js'
 import { TORRE, montarCorpo, montarPe } from './fabrica.js'
+import { desenharClawd } from './servidores.js'
 import { ceuPara, misturar, rgb, solEm } from './estrada.js'
 import { ESPECIAIS, LADO, PASSO, Planta, RUA, acaso, chave, sementeDe } from './planta.js'
 
@@ -369,6 +370,9 @@ export class Cidade extends Mundo {
     const comLuz = this.economia?.luz.nivel > .04
     this.colar(this.guardada(`torre${comLuz}`, () => montarCorpo(this, comLuz)), -TORRE.lado, -TORRE.lado, TORRE.pes)
     if (this.ritmo) this.luzir(-TORRE.lado / 2, -TORRE.lado / 2, TORRE.alto, 8, .5 + Math.sin(this.tempo * 5) * .15)
+    // No telhado está o Clawd. Acena quando o Claude está a trabalhar, e dorme quando não está.
+    const acena = this.ritmo && !this.quieto ? [Math.max(0, Math.sin(this.tempo * 6)) * 1.5, Math.max(0, Math.cos(this.tempo * 6)) * 1.5] : [0, 0]
+    desenharClawd(this, -TORRE.lado / 2, -TORRE.lado / 2, TORRE.alto, .22, { olhos: this.ritmo ? 'abertos' : 'fechados', bracos: acena })
   }
 
   central(x, y) {
