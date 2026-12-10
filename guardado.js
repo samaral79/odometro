@@ -26,9 +26,16 @@ export class Guardado {
     return abrir(this.ler('cidade'))                      // até à versão 5 havia uma gaveta só
   }
 
+  /** Grava o jogo. Se o browser não deixar, continua-se a jogar, mas `falhou` fica a true para se poder avisar. */
   gravar(jogo) {
     this.texto = JSON.stringify(jogo)
-    try { this.armazem.setItem(this.gaveta, this.texto) } catch {}
+    try { this.armazem.setItem(this.gaveta, this.texto); this.falhou = false } catch { this.falhou = true }
+    return !this.falhou
+  }
+
+  /** Um jogo guardado que não se conseguiu abrir fica à parte, para não se perder quando o novo for gravado por cima. */
+  recusar(jogo) {
+    try { this.armazem.setItem(`${this.gaveta}-recusado`, JSON.stringify(jogo)) } catch {}
   }
 }
 

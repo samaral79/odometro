@@ -243,7 +243,10 @@ class Pedido(BaseHTTPRequestHandler):
             return self.enviar(200, "application/json", json.dumps(self.contador.dados()).encode())
         if caminho in PAGINAS:
             ficheiro, tipo = PAGINAS[caminho]
-            return self.enviar(200, tipo, (AQUI / ficheiro).read_bytes())
+            try:
+                return self.enviar(200, tipo, (AQUI / ficheiro).read_bytes())
+            except OSError:                             # listado, mas não está na pasta
+                pass
         self.enviar(404, "text/plain", b"Nao existe")
 
     def enviar(self, codigo, tipo, corpo):

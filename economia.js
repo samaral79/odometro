@@ -137,6 +137,7 @@ function passo(e, min, { blocos, hora, entrada }) {
 
 /** Leva a economia até agora, mesmo que a página tenha estado fechada. `total` são os tokens de sempre. */
 export function avancar(e, { agora, total, blocos, horaDe = t => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60 } }) {
+  if (agora < e.quando) e.quando = agora                  // o relógio andou para trás: conta-se a partir de agora
   const min = limitar((agora - e.quando) / 6e4, 0, 2880)
   if (!min) return
   const vezes = Math.ceil(min / 5), entrada = Math.max(0, total - e.total) / vezes

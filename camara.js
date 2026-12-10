@@ -33,9 +33,11 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   function contas() {
     if (!dados) return
     const agora = Date.now(), inicio = { blocos: cidade.blocos, total: dados.total, agora }
+    // Um jogo guardado que não se consegue abrir dá lugar a um novo, mas fica guardado à parte antes de ser apagado.
+    const abrirJogo = g => { const r = ec.carregar(g, inicio); if (g && r !== g) jogo.recusar(g); return r }
     const novo = jogo.novidades()                         // outro separador pode ter comprado alguma coisa
-    if (novo) e = ec.carregar(novo, inicio)
-    e ??= ec.carregar(jogo.anterior(), inicio)
+    if (novo) e = abrirJogo(novo)
+    e ??= abrirJogo(jogo.anterior())
     ec.avancar(e, { agora, total: dados.total, blocos: cidade.blocos })
     cidade.economia = e
     cidade.razoes = ec.queixas(e)
@@ -81,6 +83,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     const onde = lugar()
     for (const p of document.querySelectorAll('#camara [data-lugar]')) p.hidden = p.dataset.lugar !== onde
     texto('dinheiro', numero(Math.floor(e.cofre)))
+    $('aviso-guardar').hidden = !jogo.falhou
     texto('cabem', `Cabem ${milhoes(ec.cabem(e))}`)
     barra('reserva', e.cofre / ec.cabem(e))
     const ganho = e.saldo + dados.porMinuto * (1 + ec.bonusFabrica(e))

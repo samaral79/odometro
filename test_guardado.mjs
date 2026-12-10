@@ -39,3 +39,13 @@ test('sem armazém, ou com lixo lá dentro, joga-se na mesma', () => {
   const avariado = { getItem() { throw new Error() }, setItem() { throw new Error() } }
   for (const a of [avariado, armazem({ 'cidade-v5': '{', cidade: 'x' })]) { const s = separador(a); s.comprar('prensas'); assert.equal(s.ver().prensas, 2) }
 })
+
+test('um jogo que não se abriu fica guardado à parte, e avisa-se quando não dá para gravar', () => {
+  const a = armazem(), g = new Guardado(5, a)
+  g.recusar({ v: 9 })
+  assert.equal(a.getItem('cidade-v5-recusado'), '{"v":9}')
+  assert.equal(g.gravar({ casas: 1 }), true)
+  const cheio = new Guardado(5, { getItem: () => null, setItem() { throw new Error('quota') } })
+  assert.equal(cheio.gravar({ casas: 1 }), false)
+  assert.equal(cheio.falhou, true)
+})

@@ -94,6 +94,19 @@ class Testes(unittest.TestCase):
         self.assertEqual(d["obras"], [["2026-12-01", "Bairro antigo", True, 8000], ["2026-12-06", "x", False, 1006], ["2026-12-08", "x", False, 1006]])
         self.assertEqual(sum(o[3] for o in d["obras"]), d["total"])
 
+    def test_ficheiro_em_falta_responde_404(self):
+        from odometro import PAGINAS, Pedido
+        enviado = []
+        p = Pedido.__new__(Pedido)
+        p.headers, p.path = {"Host": "localhost:7777"}, "/falta.js"
+        p.enviar = lambda codigo, *_: enviado.append(codigo)
+        PAGINAS["/falta.js"] = ("nao-existe.js", "text/javascript")
+        try:
+            p.do_GET()
+        finally:
+            del PAGINAS["/falta.js"]
+        self.assertEqual(enviado, [404])
+
     def test_sequencias_e_nomes(self):
         self.assertEqual(sequencias(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-07"], "2026-12-08"), (1, 3))
         self.assertEqual(sequencias(["2026-12-01"], "2026-12-08"), (0, 1))

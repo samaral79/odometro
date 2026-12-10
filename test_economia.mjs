@@ -248,6 +248,15 @@ test('o token esquecido de cada armário só se apanha uma vez por dia', () => {
   assert.deepEqual(ec.carregar(structuredClone(sem), inicio).esquecidos, { dia: '', vistos: [] })        // jogos guardados antes disto
 })
 
+test('se o relógio andar para trás, a economia não fica parada', () => {
+  const e = ec.nova(inicio)
+  e.quando = 10 * MIN                                     // gravado com o relógio adiantado
+  ec.avancar(e, { agora: MIN, total: T, blocos: B, horaDe: () => 14 })
+  const antes = e.cofre
+  ec.avancar(e, { agora: 6 * MIN, total: T + 5e6, blocos: B, horaDe: () => 14 })
+  assert.ok(e.cofre > antes)
+})
+
 test('a página fechada dá quase o mesmo que a página aberta', () => {
   const a = ec.nova(inicio), b = ec.nova(inicio)
   correr(a, 300, { porMinuto: 5e4 })
