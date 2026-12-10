@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -106,6 +107,50 @@ class Testes(unittest.TestCase):
         finally:
             del PAGINAS["/falta.js"]
         self.assertEqual(enviado, [404])
+
+    def test_clawd(self):
+        from io import BytesIO
+        from odometro import Clawd, Pedido
+
+        class Feito:
+            def __init__(self, stdout): self.stdout = stdout
+        chamadas = []
+        clawd = Clawd(self.c, comando="claude-de-mentira")
+        import odometro
+        real = odometro.subprocess.run
+        odometro.subprocess.run = lambda args, **k: chamadas.append(args) or Feito(json.dumps({"result": " Olá! ", "is_error": False}))
+        try:
+            self.assertEqual(clawd.responder("olá", [{"quem": "clawd", "texto": "Zzz"}], {"cofre": "40 M", "x": "ignorado"}), (200, "Olá!"))
+            args = chamadas[0]
+            for opcao in ("--tools", "--strict-mcp-config", "--no-session-persistence", "--setting-sources"):
+                self.assertIn(opcao, args)
+            self.assertEqual(args[args.index("--setting-sources") + 1], "")
+            self.assertEqual(args[args.index("--tools") + 1], "")
+            pedido = args[-1]
+            self.assertIn("Clawd: Zzz", pedido)
+            self.assertIn("cofre da cidade: 40 M", pedido)
+            self.assertNotIn("ignorado", pedido)
+            self.assertEqual(clawd.responder("   ")[0], 400)
+            clawd.vezes.extend([time.time()] * Clawd.POR_MINUTO)
+            self.assertEqual(clawd.responder("mais uma")[0], 429)
+        finally:
+            odometro.subprocess.run = real
+
+        # Outro site não pode mandar a página perguntar ao Clawd.
+        def post(origem, tipo="application/json", corpo=b'{"pergunta":"ola"}'):
+            enviado = []
+            p = Pedido.__new__(Pedido)
+            p.headers = {"Host": "localhost:7777", "Origin": origem, "Content-Type": tipo, "Content-Length": str(len(corpo))}
+            p.path, p.rfile = "/clawd", BytesIO(corpo)
+            p.enviar = lambda codigo, *_: enviado.append(codigo)
+            p.clawd = type("C", (), {"responder": lambda self, *a: (200, "ok")})()
+            p.do_POST()
+            return enviado
+        self.assertEqual(post("https://exemplo.com"), [403])
+        self.assertEqual(post(None), [403])
+        self.assertEqual(post("http://localhost:7777", tipo="text/plain"), [415])
+        self.assertEqual(post("http://localhost:7777", corpo=b"{"), [400])
+        self.assertEqual(post("http://localhost:7777"), [200])
 
     def test_sequencias_e_nomes(self):
         self.assertEqual(sequencias(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-07"], "2026-12-08"), (1, 3))

@@ -247,14 +247,33 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (tem(/^\s*(ola|oi|bom dia|boa tarde|boa noite|hey)\b/)) return ['Olá! Pergunta-me o que quiseres']
     return ['Não percebi. Pergunta-me pelos tokens de hoje, o recorde, os projetos, ou pede uma piada']
   }
-  $('pergunta').addEventListener('submit', ev => {
+  // Quem responde é o Claude Haiku a fazer de Clawd, pelo servidor. Sem ligação, responde o Clawd daqui, que sabe menos.
+  const conversa_ = []
+  let aPensar = false
+  $('pergunta').addEventListener('submit', async ev => {
     ev.preventDefault()
-    const campo = $('pergunta-texto'), pergunta = campo.value.trim()
-    if (!pergunta || !dados || !e) return
-    const [resposta, como] = responder(pergunta)
-    cenas.servidores.dizer(resposta, como)
-    texto('resposta', resposta)
+    const campo = $('pergunta-texto'), pergunta = campo.value.trim(), s = cenas.servidores
+    if (!pergunta || !dados || !e || aPensar) return
+    const [local, como] = responder(pergunta)
+    aPensar = true
+    s.pensa = true
+    s.fala = null
     campo.value = ''
+    $('perguntar').disabled = true
+    texto('resposta', 'O Clawd está a pensar…')
+    let resposta = local, deCa = true
+    try {
+      const jogo = { cofre: milhoes(e.cofre), habitantes: numero(Math.round(e.moradores)), armarios: numero(s.armarios), humor: e.feliz > .9 ? 'contentes' : e.feliz > .55 ? 'há gente chateada' : 'furiosas' }
+      const r = await fetch('/clawd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pergunta, historia: conversa_.slice(-6), jogo }) })
+      const d = await r.json()
+      if (r.ok && d.texto) { resposta = d.texto; deCa = false }
+    } catch {}
+    conversa_.push({ quem: 'eu', texto: pergunta }, { quem: 'clawd', texto: resposta })
+    s.dizer(resposta, como)
+    texto('resposta', deCa ? `${resposta} (sem ligação ao Claude, respondi eu)` : resposta)
+    aPensar = false
+    $('perguntar').disabled = false
+    campo.focus()
   })
 
   /** O que o Clawd diz quando lhe tocam. Vai variando, e fala sempre de números a sério. */

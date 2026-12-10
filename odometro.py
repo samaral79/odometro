@@ -6,7 +6,10 @@ somou, às linhas dos registos dos dias que ainda lá não estão.
 Só responde a este PC. Envia somas, nomes de pastas e títulos, nunca o texto das conversas.
 """
 import json
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections import Counter, defaultdict, deque
@@ -231,6 +234,90 @@ class Contador:
         }
 
 
+class Clawd:
+    """Conversa com o Clawd: é o Claude Haiku, pela subscrição de quem usa o Claude Code, a fazer de Clawd.
+
+    Corre o `claude` sem ferramentas, sem MCP, sem as definições nem o CLAUDE.md do utilizador, e sem guardar
+    a conversa. Só responde a uma pergunta de cada vez e a poucas por minuto, para não gastar o plano todo.
+    """
+    POR_MINUTO = 12
+    PAPEL = (
+        "És o Clawd, a mascote laranja do Claude Code, feito de píxeis. Vives no meio da sala dos servidores "
+        "da fábrica de tokens da Anthropic, numa cidade de blocos que cresce com os tokens que o Claude gasta. "
+        "Quando o Claude trabalha, tu trabalhas; quando ele para, tu dormes. Fala sempre em português de Portugal, "
+        "trata a pessoa por tu, com simpatia e algum humor. A resposta aparece num balão por cima da tua cabeça: "
+        "no máximo duas frases curtas, sem listas, sem markdown e sem emojis. Usa só os números que estão abaixo e, "
+        "se não souberes alguma coisa, diz que não sabes. Nunca fales de emails, contas nem dados pessoais. "
+        "Não consegues fazer nada no computador: só conversar."
+    )
+
+    def __init__(self, contador, comando=None):
+        self.contador = contador
+        self.comando = comando or shutil.which("claude") or str(CASA / ".local/bin/claude")
+        self.tranca = threading.Lock()
+        self.vezes = deque()
+        self.pasta = Path(tempfile.gettempdir()) / "odometro-clawd"     # uma pasta vazia, para não ler nada
+
+    @staticmethod
+    def texto(v, maximo):
+        return str(v)[:maximo].replace("\n", " ").strip() if isinstance(v, (str, int, float)) else ""
+
+    def factos(self, jogo):
+        """O que o Clawd sabe agora. Os números de tokens vêm do servidor; os do jogo vêm da página."""
+        d = self.contador.dados()
+        recorde = max(d["dias"], key=lambda x: x[1], default=("", 0))
+        ativos = [p["nome"] for p in d["projetos"] + d["soltas"] if p["aAndar"]]
+        maiores = ", ".join(f'{p["nome"]} ({p["tokens"] / 1e6:.0f} M)' for p in d["projetos"][:5])
+        linhas = [
+            f"Agora são {time.strftime('%H:%M')} de {d['dia']}.",
+            f"Tokens gastos hoje: {d['hoje'] / 1e6:.1f} milhões. Desde sempre: {d['total'] / 1e6:.0f} milhões, "
+            f"ou seja {d['total'] / 1e6:.0f} km de viagem.",
+            f"O Claude {'está a trabalhar, a ' + format(d['porMinuto'] / 1e6, '.1f') + ' milhões de tokens por minuto' if d['porMinuto'] else 'está parado, por isso estás a dormir'}.",
+            f"Sessões abertas agora: {', '.join(ativos) or 'nenhuma'}.",
+            f"Recorde: {recorde[0] or 'ainda não há'}, com {recorde[1] / 1e6:.0f} milhões.",
+            f"Projetos com mais tokens: {maiores or 'nenhum'}.",
+        ]
+        for chave, nome in (("cofre", "Tokens no cofre da cidade"), ("habitantes", "Habitantes da cidade"), ("armarios", "Armários de servidores"), ("humor", "Humor das pessoas")):
+            if self.texto(jogo.get(chave), 40):
+                linhas.append(f"{nome}: {self.texto(jogo.get(chave), 40)}.")
+        return "\n".join(linhas)
+
+    def pedido(self, pergunta, historia, jogo):
+        """O texto que vai para o Claude: os factos de agora, as últimas falas e a pergunta nova."""
+        falas = [f"{'Clawd' if f.get('quem') == 'clawd' else 'Tu'}: {self.texto(f.get('texto'), 300)}" for f in historia[-6:] if isinstance(f, dict)]
+        return "\n\n".join(filter(None, [
+            "Factos de agora:\n" + self.factos(jogo),
+            "Conversa até agora:\n" + "\n".join(falas) if falas else "",
+            "Nova mensagem: " + self.texto(pergunta, 300),
+        ]))
+
+    def responder(self, pergunta, historia=(), jogo=None):
+        """Devolve (código, texto). 429 quando já há uma resposta a caminho ou foram muitas neste minuto."""
+        if not self.texto(pergunta, 300):
+            return 400, "Escreve qualquer coisa"
+        agora = time.time()
+        while self.vezes and self.vezes[0] < agora - 60:
+            self.vezes.popleft()
+        if len(self.vezes) >= self.POR_MINUTO or not self.tranca.acquire(blocking=False):
+            return 429, "Calma, estou a pensar"
+        self.vezes.append(agora)
+        try:
+            self.pasta.mkdir(exist_ok=True)
+            r = subprocess.run(
+                [self.comando, "-p", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+                 "--setting-sources", "", "--output-format", "json", "--system-prompt", self.PAPEL,
+                 self.pedido(pergunta, list(historia or []), jogo or {})],
+                cwd=self.pasta, capture_output=True, text=True, timeout=60)
+            d = json.loads(r.stdout)
+            if d.get("is_error") or not d.get("result"):
+                return 503, "Agora não consigo falar"
+            return 200, d["result"].strip()
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return 503, "Agora não consigo falar"
+        finally:
+            self.tranca.release()
+
+
 class Pedido(BaseHTTPRequestHandler):
     contador = None
 
@@ -249,6 +336,28 @@ class Pedido(BaseHTTPRequestHandler):
                 pass
         self.enviar(404, "text/plain", b"Nao existe")
 
+    def do_POST(self):
+        # Só a própria página pode falar com o Clawd: outro site não consegue mandar este pedido por ela.
+        anfitriao = self.headers.get("Host", "")
+        if anfitriao.rsplit(":", 1)[0] not in ("localhost", "127.0.0.1") or self.headers.get("Origin") != f"http://{anfitriao}":
+            return self.enviar(403, "text/plain", b"So a partir da pagina")
+        if self.path.split("?")[0] != "/clawd":
+            return self.enviar(404, "text/plain", b"Nao existe")
+        if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+            return self.enviar(415, "text/plain", b"So JSON")
+        try:
+            tamanho = int(self.headers.get("Content-Length", 0))
+            if not 0 < tamanho <= 20_000:
+                raise ValueError
+            d = json.loads(self.rfile.read(tamanho))
+            pergunta, historia, jogo = d.get("pergunta"), d.get("historia") or [], d.get("jogo") or {}
+            if not isinstance(historia, list) or not isinstance(jogo, dict):
+                raise ValueError
+        except (ValueError, AttributeError):
+            return self.enviar(400, "text/plain", b"Pedido estranho")
+        codigo, texto = self.clawd.responder(pergunta, historia, jogo)
+        self.enviar(codigo, "application/json", json.dumps({"texto": texto}).encode())
+
     def enviar(self, codigo, tipo, corpo):
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
@@ -264,6 +373,7 @@ class Pedido(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     Pedido.contador = Contador()
+    Pedido.clawd = Clawd(Pedido.contador)
     if "--print" in sys.argv:
         print(json.dumps(Pedido.contador.dados(), indent=2))
     else:

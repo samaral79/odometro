@@ -86,8 +86,9 @@ In the middle is Clawd, and Clawd is Claude. He types while Claude is working an
 when it stops. Every Claude Code session open right now walks around the room as a small
 Clawd with its project's name, and the projects that are resting sleep on top of their own
 rack. Click Clawd to hear what he has to say, five times for a party, or hold the button
-down to pet him. You can also type a question for him, about today's tokens, the record or
-your projects, or ask for a joke. Catch the tokens he throws to add them to the vault.
+down to pet him. You can also chat with him: Claude Haiku plays Clawd, through the
+`claude` command and your own Claude Code login, so it uses a little of your plan's limits.
+Without it, Clawd answers a few questions on his own. Catch the tokens he throws to add them to the vault.
 There is another small Clawd on the factory roof.
 
 Click a rack to go inside. Each drawer holds one project's tokens from one day, the
@@ -152,7 +153,12 @@ counted too.
 
 The server only listens on `127.0.0.1` and only reads your logs. The page receives totals,
 project folder names and conversation titles, never the text of your conversations.
-Nothing is sent to the internet. Check the **Projetos** and **Cidade** tabs for names before
+
+The one thing that leaves your computer is the chat with Clawd. When you send him a message,
+it goes to Claude through Claude Code, with your recent messages to him, today's totals,
+your record day, the names of your active and largest projects, and a few numbers from the
+city. Claude runs with no tools, no MCP servers, none of your settings or `CLAUDE.md`, and
+nothing is saved. Only the page itself can start a chat, at most 12 messages a minute. Check the **Projetos** and **Cidade** tabs for names before
 you share a screenshot.
 
 ## Start it with your computer

@@ -286,18 +286,26 @@ export class Mundo {
   }
 
   /** Um letreiro espetado num ponto. Devolve onde ficou, para se poder clicar nele. */
-  escrever(texto, x, y, z, letra = '#ffc448', fundo = '#1c2a22') {
+  escrever(texto, x, y, z, letra = '#ffc448', fundo = '#1c2a22', largura = 0) {
     const g = this.g, n = this.nitidez, [a, b] = this.ponto(x, y, z)
     g.font = `700 ${18 * n}px "Nimbus Sans Narrow", "Arial Narrow", sans-serif`
-    const l = Math.round(g.measureText(texto).width + 20 * n), e = Math.round(a - l / 2), c = Math.round(b - 34 * n)
+    // Com `largura`, o texto parte-se em várias linhas, como num balão de banda desenhada.
+    const linhas = []
+    for (const palavra of texto.split(' ')) {
+      const junta = linhas.length ? `${linhas.at(-1)} ${palavra}` : palavra
+      if (largura && linhas.length && g.measureText(junta).width > largura * n) linhas.push(palavra)
+      else linhas[Math.max(0, linhas.length - 1)] = junta
+    }
+    const alto = (6 + 22 * linhas.length) * n, l = Math.round(Math.max(...linhas.map(s => g.measureText(s).width)) + 20 * n)
+    const e = Math.round(a - l / 2), c = Math.round(b - alto - 6 * n)
     g.fillStyle = fundo
-    g.fillRect(e, c, l, 28 * n)
-    g.fillRect(Math.round(a - 3 * n), c + 28 * n, 6 * n, 6 * n)
+    g.fillRect(e, c, l, alto)
+    g.fillRect(Math.round(a - 3 * n), c + alto, 6 * n, 6 * n)
     g.fillStyle = letra
     g.textAlign = 'center'
     g.textBaseline = 'middle'
-    g.fillText(texto, a, c + 15 * n)
-    return [e, c, l, 28 * n]
+    linhas.forEach((s, i) => g.fillText(s, a, c + (15 + 22 * i) * n))
+    return [e, c, l, alto]
   }
 
   /** Números a subir, como "+418 mil": { texto, x, y, z, t }, com t de 0 a 1. */

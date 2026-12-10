@@ -214,7 +214,8 @@ export class Servidores extends Mundo {
 
   /** O Clawd responde a uma pergunta. `festa` e `mimo` fazem-no dançar ou ficar todo contente. */
   dizer(texto, { festa, coracoes } = {}) {
-    this.fala = { texto, t: Math.max(3.5, texto.length / 12) }
+    this.pensa = false
+    this.fala = { texto, t: Math.max(4, texto.length / 11) }
     if (!this.salto.z) this.salto.v = 6
     this.contente = 1.5
     if (festa) this.festa = 3.5
@@ -359,7 +360,8 @@ export class Servidores extends Mundo {
     let olhar = [Math.sin(this.tempo * .4) * .6, 0]
     const [cx, cy] = this.ponto(x + l / 2, y + c - 4, z + 5)
     if (this.rato) olhar = [Math.max(-1, Math.min(1, (this.rato[0] - cx) / (this.q * 22))), Math.max(-1, Math.min(1, (cy - this.rato[1]) / (this.q * 14)))]
-    const olhos = this.dorme ? 'fechados' : this.contente > 0 || this.festa > 0 ? 'contentes' : this.piscar < 0 ? 'fechados' : 'abertos'
+    if (this.pensa) olhar = [Math.sin(this.tempo * 1.5) * .8, 1]
+    const olhos = this.dorme && !this.pensa ? 'fechados' : this.contente > 0 || this.festa > 0 ? 'contentes' : this.piscar < 0 ? 'fechados' : 'abertos'
     const respira = this.dorme ? Math.sin(this.tempo * 1.6) * .15 : 0
     this.ocupa = desenharClawd(this, x + l / 2, y + c - 4, z + respira, S, { olhos, olhar, bracos: this.bracos })
   }
@@ -439,7 +441,9 @@ export class Servidores extends Mundo {
     }
     if (this.quente && this.info?.i !== this.quente.i) { const [x, y] = ARMARIOS[this.quente.i]; this.escrever(`A aquecer! ${3 - this.quente.golpes}`, x + 1, y + 1, 5.2, '#fff', '#a8321e') }
     if (this.info) { const [x, y] = ARMARIOS[this.info.i]; this.escrever(this.info.texto, x + 1, y + 1, 5.2, '#191817', '#f4f1e6') }
-    if (this.fala) this.escrever(this.fala.texto, GIGANTE.x + GIGANTE.l / 2, GIGANTE.y + GIGANTE.c - 4, 16.5 + this.salto.z, '#191817', '#f4f1e6')
+    const cabeca = [GIGANTE.x + GIGANTE.l / 2, GIGANTE.y + GIGANTE.c - 4, 16.5 + this.salto.z]
+    if (this.pensa) this.escrever('A pensar' + '.'.repeat(1 + Math.floor(this.tempo * 3) % 3).padEnd(3, ' '), ...cabeca, '#191817', '#f4f1e6')
+    else if (this.fala) this.escrever(this.fala.texto, ...cabeca, '#191817', '#f4f1e6', 330)
   }
 
   token(p) {
