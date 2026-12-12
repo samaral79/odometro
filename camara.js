@@ -343,7 +343,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     andar = i
     contas()
     mostrar()
-    if (!quieto) terreno.animate([{ opacity: 0, transform: `translateY(${desce ? 14 : -14}%)` }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.3,1)' })
+    if (!quieto) for (const t of telas()) t.animate([{ opacity: 0, transform: `translateY(${desce ? 14 : -14}%)` }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.2,.8,.3,1)' })
   }
 
   const aguenta = o => o.especie === 'bloco' ? golpes(o.tipo, andar, e.minas.picareta) : Math.max(1, Math.ceil((o.especie === 'lodo' ? 3 : 3 + 2 * andar) / e.minas.picareta))
@@ -361,6 +361,9 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   $('perto').addEventListener('click', () => cena().aproximar(1.4))
   $('longe').addEventListener('click', () => cena().aproximar(1 / 1.4))
   $('tudo').addEventListener('click', () => { cena().tudo = true; cena().enquadrar() })
+  $('rodar-esq').addEventListener('click', () => cena().virar(-Math.PI / 4))
+  $('rodar-dir').addEventListener('click', () => cena().virar(Math.PI / 4))
+  const telas = () => [terreno, cenas.cidade.motor.tela]                     // a de cima, com os letreiros, e a do 3D
 
   // ------------------------------------------------ rato, dedos e teclas
 
@@ -440,9 +443,11 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   const dedos = new Map()                                 // um dedo arrasta, dois aproximam
   let afaga = null                                        // o rato carregado no Clawd grande
   let andou = 0, pica = null                              // `pica`: o rato está carregado num bloco do underground
+  let mover = false                                       // com o botão direito, o do meio ou Shift, o rato arrasta em vez de rodar
+  terreno.addEventListener('contextmenu', ev => ev.preventDefault())
   terreno.addEventListener('pointerdown', ev => {
     try { terreno.setPointerCapture(ev.pointerId) } catch {}
-    if (!dedos.size) andou = 0
+    if (!dedos.size) { andou = 0; mover = ev.button === 1 || ev.button === 2 || ev.shiftKey }
     dedos.set(ev.pointerId, [ev.offsetX, ev.offsetY])
     if (dedos.size > 1) andou = 99
     afaga = lugar() === 'servidores' && dedos.size === 1 && cenas.servidores.procurar(ev.offsetX, ev.offsetY)?.o.tipo === 'clawd' ? { desde: performance.now() } : null
@@ -456,10 +461,12 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (andou < 5) return                                 // a mão treme: ainda é um clique
     if (pica?.deu) { Object.assign(pica, { x: agora[0], y: agora[1] }); dedos.set(ev.pointerId, agora); return apontar(ev) }      // já está a picar: segue o rato
     pica = null
-    if (outro) {
+    if (outro) {                                          // dois dedos: aproximam e arrastam
       const longe = p => Math.max(20, Math.hypot(p[0] - outro[0], p[1] - outro[1]))
       cena().aproximar(longe(agora) / longe(antes), (agora[0] + outro[0]) / 2, (agora[1] + outro[1]) / 2)
-    } else cena().arrastar(agora[0] - antes[0], agora[1] - antes[1])
+      cena().arrastar((agora[0] - antes[0]) / 2, (agora[1] - antes[1]) / 2)
+    } else if (mover) cena().arrastar(agora[0] - antes[0], agora[1] - antes[1])
+    else cena().orbitar(agora[0] - antes[0], agora[1] - antes[1])
     dedos.set(ev.pointerId, agora)
     apontar(null)
   })
@@ -480,10 +487,14 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
   }, { passive: false })
   terreno.addEventListener('keydown', ev => {
     const anda = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[ev.key], vezes = { '+': 1.25, '=': 1.25, '-': .8 }[ev.key]
+    const vira = { q: -1, Q: -1, e: 1, E: 1 }[ev.key], inclina = { PageUp: -40, PageDown: 40 }[ev.key]
     if (ev.key === 'Escape' && lugar() !== 'cidade') location.hash = 'cidade'
-    if ((!anda && !vezes) || ev.ctrlKey || ev.metaKey || ev.altKey) return
+    if ((!anda && !vezes && !vira && !inclina) || ev.ctrlKey || ev.metaKey || ev.altKey) return
     ev.preventDefault()
-    anda ? cena().arrastar(...anda) : cena().aproximar(vezes)
+    if (anda) cena().arrastar(...anda)
+    else if (vira) cena().virar(vira * Math.PI / 4)
+    else if (inclina) cena().orbitar(0, inclina)
+    else cena().aproximar(vezes)
   })
   new ResizeObserver(() => cena().medir()).observe(terreno)
 
@@ -505,8 +516,8 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       cena().medir()
       mostrar()
       const onde = lugar()
-      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', fabrica: 'A fábrica de tokens por dentro', servidores: 'A sala dos servidores, com o Clawd no meio', armario: 'Um armário de servidores por dentro', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Usa as setas para andar, + e − para aproximar e afastar.')
-      if (!quieto) terreno.animate([{ opacity: 0, transform: onde === 'underground' ? 'translateY(12%)' : 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' })
+      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', fabrica: 'A fábrica de tokens por dentro', servidores: 'A sala dos servidores, com o Clawd no meio', armario: 'Um armário de servidores por dentro', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Arrasta para rodar, com o botão direito ou Shift para andar. Usa as setas para andar, Q e E para rodar, + e − para aproximar e afastar.')
+      if (!quieto) for (const t of telas()) t.animate([{ opacity: 0, transform: onde === 'underground' ? 'translateY(12%)' : 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' })
     },
     quadro(dt, agora) {
       if (!e) return
@@ -518,7 +529,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       if (!c.L) return
       if (!quieto) c.andar(dt)
       if (quieto && !c.mudou && agora - pintado < 500) return
-      c.desenhar()
+      c.mostrar()
       pintado = agora
     },
   }

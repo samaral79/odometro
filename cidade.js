@@ -3,7 +3,7 @@
 import { FACHADAS, Mundo, OURO, ruido } from './blocos.js'
 import { TORRE, montarCorpo, montarPe } from './fabrica.js'
 import { desenharClawd } from './servidores.js'
-import { ceuPara, misturar, rgb, solEm } from './estrada.js'
+import { ceuPara, misturar, solEm } from './estrada.js'
 import { ESPECIAIS, LADO, PASSO, Planta, RUA, acaso, chave, sementeDe } from './planta.js'
 
 const CARROS = [[200, 48, 40], [232, 232, 228], [44, 96, 160], [240, 184, 48], [60, 66, 72]]
@@ -161,33 +161,39 @@ export class Cidade extends Mundo {
     }
   }
 
-  limites() {
-    let e = 0, d = 0, c = 0, b = 0
+  volume() {
+    let x0 = 0, y0 = 0, x1 = PASSO, y1 = PASSO
     for (const { gx, gy } of this.celulas.values()) {
-      const x = gx * PASSO, y = gy * PASSO
-      e = Math.min(e, x - y - PASSO); d = Math.max(d, x + PASSO - y)
-      c = Math.min(c, (x + y) / 2 - 10); b = Math.max(b, (x + y) / 2 + PASSO)
+      x0 = Math.min(x0, gx * PASSO); y0 = Math.min(y0, gy * PASSO); x1 = Math.max(x1, gx * PASSO + PASSO); y1 = Math.max(y1, gy * PASSO + PASSO)
     }
-    return { e: e - 2, d: d + 2, c: Math.min(c, -TORRE.lado - TORRE.alto * 1.12), b: b + 4 }
+    return [x0, y0, -3, x1, y1, TORRE.alto + 6]
+  }
+
+  /** O chão todo e o telhado da fábrica, que é a única coisa muito alta. */
+  pontosDaVista() {
+    const [x0, y0, , x1, y1] = this.volume(), p = [[-TORRE.lado / 2, -TORRE.lado / 2, TORRE.alto + 4]]
+    for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [-3, 10]) p.push([x, y, z])
+    return p
   }
 
   /** O que está debaixo do rato: { o: lote, 'cofre', 'luz' ou 'agua', x, y } ou null. */
   procurar(px, py) {
     px *= this.nitidez; py *= this.nitidez
-    for (let i = this.ordem.length - 1; i >= 0; i--) {
-      const { gx, gy, k, lote, especial, casas } = this.ordem[i]
+    let perto = Infinity, achado = null
+    for (const { gx, gy, k, lote, especial, casas } of this.ordem) {
       if (especial === 'fabrica') {                       // as quatro células são um prédio só
-        if (k !== CANTO || !this.dentro(px, py, -TORRE.lado, -TORRE.lado, 0, TORRE.lado, TORRE.lado, TORRE.alto - 8)) continue
-        const [a, b] = this.ponto(-TORRE.lado / 2, -TORRE.lado / 2, TORRE.alto)
-        return { o: 'fabrica', x: a / this.nitidez, y: b / this.nitidez }
+        const t = k === CANTO && this.dentro(px, py, -TORRE.lado, -TORRE.lado, 0, TORRE.lado, TORRE.lado, TORRE.alto)
+        if (t && t < perto) { perto = t; achado = { o: 'fabrica', topo: [-TORRE.lado / 2, -TORRE.lado / 2, TORRE.alto] } }
+        continue
       }
       if (!especial && !lote?.feitos && !casas) continue
       const alto = especial ? ALTURAS[especial] : casas ? 4 : lote.forma[lote.feitos - 1][2] + 1, x = gx * PASSO + RUA, y = gy * PASSO + RUA
-      if (!this.dentro(px, py, x, y, 0, LADO, LADO, alto)) continue
-      const [a, b] = this.ponto(x, y, alto)
-      return { o: especial || (casas ? { casas } : lote), x: a / this.nitidez, y: b / this.nitidez }
+      const t = this.dentro(px, py, x, y, 0, LADO, LADO, alto)
+      if (t && t < perto) { perto = t; achado = { o: especial || (casas ? { casas } : lote), topo: [x + LADO / 2, y + LADO / 2, alto] } }
     }
-    return null
+    if (!achado) return null
+    const [a, b] = this.ponto(...achado.topo)
+    return { o: achado.o, x: a / this.nitidez, y: b / this.nitidez }
   }
 
   // -------------------------------------------------------------- andar
@@ -354,11 +360,11 @@ export class Cidade extends Mundo {
       const falta = 1 - Math.min(1, t * 1.35), z = t < .74 ? TORRE.alto + Math.sin(t / .74 * Math.PI) * 7 - t / .74 * 34 : (TORRE.alto - 34) + (topo - TORRE.alto + 34) * ((t - .74) / .26) ** 1.4
       this.caixa(x + u - .3 - falta * (u + d), y + v - .3 - falta * (v + d), z, .6, .6, .6, OURO, true)
     }
-    const g = this.g, p = (a, b, c) => this.ponto(x + a, y + b, c), vidro = (...c) => { g.beginPath(); for (const v of c) g.lineTo(...p(...v)); g.fill() }
-    g.fillStyle = rgb([214, 236, 246], .2 - this.noite * .08)
-    vidro([.5, 6.5, 1], [6.5, 6.5, 1], [6.5, 6.5, alto + 1], [.5, 6.5, alto + 1])
-    g.fillStyle = rgb([180, 210, 226], .16 - this.noite * .06)
-    vidro([6.5, .5, 1], [6.5, 6.5, 1], [6.5, 6.5, alto + 1], [6.5, .5, alto + 1])
+    const vidro = (cor, alfa, n, ...c) => this.poligono(c.map(([a, b, z]) => [x + a, y + b, z]), cor, n, false, alfa)
+    vidro([214, 236, 246], .2 - this.noite * .08, [0, 1, 0], [.5, 6.5, 1], [6.5, 6.5, 1], [6.5, 6.5, alto + 1], [.5, 6.5, alto + 1])
+    vidro([180, 210, 226], .16 - this.noite * .06, [1, 0, 0], [6.5, .5, 1], [6.5, 6.5, 1], [6.5, 6.5, alto + 1], [6.5, .5, alto + 1])
+    vidro([214, 236, 246], .2 - this.noite * .08, [0, -1, 0], [.5, .5, 1], [6.5, .5, 1], [6.5, .5, alto + 1], [.5, .5, alto + 1])
+    vidro([180, 210, 226], .16 - this.noite * .06, [-1, 0, 0], [.5, .5, 1], [.5, 6.5, 1], [.5, 6.5, alto + 1], [.5, .5, alto + 1])
     for (const z of [5, 9.6, alto + .6]) { trave(.5, 6, 6, .5, z); trave(6, .5, .5, 5.5, z) }
     pilar(6, 6)
   }
@@ -462,30 +468,15 @@ export class Cidade extends Mundo {
     if (emObras) this.grua(lote, x, y, true)
   }
 
-  /** O degradê do céu é lento de pintar, por isso só se repete quando o sol anda ou a janela muda. */
-  pintarCeu(ceu, altura) {
-    const quando = [altura.toFixed(1), this.L, this.A].join()
-    if (quando === this.ceuDe) return this.ceu
-    this.ceuDe = quando
-    this.ceu ??= document.createElement('canvas')
-    this.ceu.width = this.L
-    this.ceu.height = this.A
-    const x = this.ceu.getContext('2d', { alpha: false }), ar = x.createLinearGradient(0, 0, 0, this.A)
-    ar.addColorStop(0, rgb(ceu.cima)); ar.addColorStop(.6, rgb(ceu.meio)); ar.addColorStop(1, rgb(ceu.fundo))
-    x.fillStyle = ar
-    x.fillRect(0, 0, this.L, this.A)
-    return this.ceu
-  }
-
   desenhar() {
-    const g = this.g, altura = solEm(this.agora()).altura, ceu = ceuPara(altura), ec = this.economia
+    const altura = solEm(this.agora()).altura, ceu = ceuPara(altura), ec = this.economia
     this.noite = Math.round(Math.min(1, Math.max(0, (6 - altura) / 14)) * 20) / 20
     if (this.paleta.preparar(this.q, this.h, this.noite)) {
       this.imagens.clear()
       for (const l of this.planta.lotes.values()) l.sujo = true
     }
     this.mudou = false
-    g.drawImage(this.pintarCeu(ceu, altura), 0, 0)
+    this.pintarFundo([ceu.cima, ceu.meio, ceu.fundo].map(c => c.map(Math.round)))
 
     for (const c of this.ordem) c.gente.length = 0
     for (const e of this.gente) e.c.gente.push(e)
@@ -497,11 +488,7 @@ export class Cidade extends Mundo {
       this.celulas.get(chave(Math.floor(p[0] / PASSO), Math.floor(p[1] / PASSO)))?.gente.push({ impulso: p })
     }
 
-    const m = PASSO * this.q, aVista = this.ordem.filter(c => {
-      if (this.tempo < c.nasce) return false
-      const [a, b] = this.ponto(c.gx * PASSO + 5, c.gy * PASSO + 5)
-      return a > -m && a < this.L + m && b > -m && b < this.A + m + (c.k === CANTO ? 78 : 34) * this.h
-    })
+    const aVista = this.ordem.filter(c => this.tempo >= c.nasce && this.visivel(c.gx * PASSO + 5, c.gy * PASSO + 5, 8, c.k === CANTO ? 50 : 24))
     // Só se pintam alguns prédios por imagem. Os outros esperam a vez, esticados do tamanho que tinham.
     const prazo = performance.now() + 5
     for (const { lote } of aVista) {

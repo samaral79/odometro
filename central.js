@@ -21,6 +21,7 @@ export class Central extends Mundo {
     super(tela, quieto)
     this.tipo = tipo
     this.noite = .12
+    this.rodaLivre = false
     this.rodar = []                                       // cada máquina demora a arrancar e a parar
     this.giro = []
     this.salto = []
@@ -49,7 +50,7 @@ export class Central extends Mundo {
     if (antes) for (let x = 1; x < X; x += 1.5) this.pulverizar(x, this.fundo - 5, .6, [150, 150, 154], 6, 1.2)
   }
 
-  limites() { return { e: -this.fundo - 1, d: X + 1, c: -PAREDE * 1.12 - 1, b: (X + this.fundo) / 2 + 2 } }
+  volume() { return [0, 0, -1, X, this.fundo, PAREDE] }
 
   /** Debaixo do rato: { o: número da máquina, melhorar, comprar } ou null. O letreiro melhora, a máquina liga e desliga. */
   procurar(px, py) {
@@ -133,9 +134,8 @@ export class Central extends Mundo {
   desenhar() {
     if (this.paleta.preparar(this.q, this.h, this.noite)) this.imagens = {}
     this.mudou = false
-    const g = this.g, { ligadas, nivel, graus, pode } = this.economia
-    g.fillStyle = this.tipo === 'luz' ? '#1a1412' : '#0c191e'
-    g.fillRect(0, 0, this.L, this.A)
+    const { ligadas, nivel, graus, pode } = this.economia
+    this.pintarFundo(this.tipo === 'luz' ? '#1a1412' : '#0c191e')
     this.colar(this.imagens.sala ??= this.sala(), 0, 0, -1)
     for (let i = 0; i < 10; i++) {                        // dez lâmpadas dizem que parte da cidade está servida
       const on = i < Math.round(nivel * 10)

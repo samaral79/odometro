@@ -49,12 +49,12 @@ city they become the **Bairro antigo** (old quarter).
 
 ## City
 
-The **Cidade** tab is a city built from your tokens, in the style of Minecraft. Each block
+The **Cidade** tab is a 3D city built from your tokens, in the style of Minecraft. Each block
 is 250,000 tokens, and each project has its own buildings. When Claude is working, new
 blocks fly out of the vault and land while you watch. **Ver crescer** builds the whole city
 again from your first day.
 
-![The token city being built at dusk, with made-up projects](docs/cidade.jpg)
+![The token city in 3D at dusk, with made-up projects](docs/cidade.jpg)
 
 Tokens are also the city's money. The vault fills when Claude uses tokens and when people
 pay taxes, and it pays for three services:
@@ -66,7 +66,7 @@ pay taxes, and it pays for three services:
 - **Sewer:** pipes get blocked over time. Break the blockages yourself or leave them to the
   cleaning crew.
 
-![Inside the power station, with wood, iron and diamond turbines](docs/central.jpg)
+![Inside the power station, with three wooden turbines](docs/central.jpg)
 
 ### Token factory
 
@@ -74,7 +74,7 @@ The tallest building is Anthropic's token factory, a mint for the city. The toke
 uses fly from its roof to the vault, and each press inside adds 5% more to the city's money.
 You can buy up to ten presses, or click one to mint by hand. Without power they stop.
 
-![Inside the token factory, with presses and conveyor belts](docs/fabrica.jpg)
+![Inside the token factory, with a press and conveyor belts](docs/fabrica.jpg)
 
 ### Server room
 
@@ -102,7 +102,7 @@ Choose **Ir para o underground** to go below the city. Hold the mouse button on 
 break it. There is coal, iron, token ore, diamonds and chests to find, and new ore every
 day.
 
-![The caves under the city, with crystals, ore and a chest](docs/underground.jpg)
+![The sewer under the city, with ore, mushrooms and torches](docs/underground.jpg)
 
 - **Floors:** dig from the sewers down to the caves and then the lava. Deeper is richer, but
   the rock is harder.
@@ -123,8 +123,14 @@ live, and leave if it is not. They pay taxes, but they also need light and water
 If something is missing, or taxes are high, people get angry and protest in the centre.
 Automatic mode turns machines on and off for you, but upgrades are up to you.
 
-Drag to move, and scroll or pinch to zoom. The arrow keys, + and − also work, and Esc takes
-you back to the surface.
+The city and every room inside it are drawn in 3D with WebGL 2, with perspective and shadows
+from the sun. Your browser needs WebGL 2 turned on; if it is off, the other tabs still work.
+On a slow computer, add `?sombras=nao` to the address to turn the shadows off.
+
+Drag to turn the view around and tilt it. Drag with the right mouse button or with Shift held
+to move, and scroll or pinch to zoom. On a touchscreen, one finger turns and two fingers move
+and zoom. The arrow keys move, Q and E turn, Page Up and Page Down tilt, + and − zoom, and Esc
+takes you back to the surface. Rooms only turn as far as their walls allow.
 
 This is only a game, kept apart from your real numbers. Running the city does not use any
 real tokens, and what you mine or spend never changes the other tabs. Its state is saved in

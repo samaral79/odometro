@@ -1,7 +1,8 @@
-// O motor de blocos: texturas de 8 x 8 feitas à mão, cubos, pessoas e a câmara.
-// Tudo é desenhado em píxeis do ecrã, com cubos de tamanho inteiro, para os blocos encaixarem sem falhas.
+// O mundo de blocos: texturas de 8 x 8 feitas à mão, cubos, pessoas e a câmara que anda à volta.
+// O desenho em 3D é do motor, em motor.js. Aqui fica o que as cenas usam para dizer o que há.
 
-import { brilho, misturar, rgb } from './estrada.js'
+import { misturar, rgb } from './estrada.js'
+import { FACES, Monte, Motor, mat } from './motor.js'
 import { acaso, sementeDe } from './planta.js'
 
 export const OURO = [255, 196, 72]
@@ -104,49 +105,22 @@ FACHADAS.forEach((cor, i) => {
 
 const tingir = (c, f, n) => [c[0] * f * (1 - n * .74), c[1] * f * (1 - n * .67), c[2] * f * (1 - n * .46)].map(v => Math.min(255, v))
 
-/** Guarda cada cubo já desenhado. Desenhar um cubo passa a ser copiar uma imagem. */
+/** As texturas todas, numa lista de [u, v, cor] por face, para o atlas do motor. */
+function pintarTextura(nome, face) {
+  const r = acaso(sementeDe(face + nome)), pintar = TEXTURAS[nome], px = []
+  for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
+    const c = pintar(u, v, face, r)
+    px.push([u, v, [...c.slice(0, 3).map(n => Math.max(0, Math.min(255, Math.round(n)))), c[3]]])
+  }
+  return px
+}
+
+/** Só diz às cenas quando a noite mudou, porque algumas guardam imagens com as janelas acesas. */
 class Paleta {
-  constructor() { this.cubos = new Map(); this.faces = new Map() }
-
   preparar(q, h, noite) {
-    if (noite !== this.noite) this.faces.clear()
-    if (noite === this.noite && q === this.q) return false
-    this.cubos.clear()
-    Object.assign(this, { q, h, noite })
+    if (noite === this.noite) return false
+    this.noite = noite
     return true
-  }
-
-  face(nome, face) {
-    const k = face + nome
-    let tela = this.faces.get(k)
-    if (tela) return tela
-    this.faces.set(k, tela = document.createElement('canvas'))
-    tela.width = tela.height = N
-    const x = tela.getContext('2d'), r = acaso(sementeDe(k)), pintar = TEXTURAS[nome]
-    for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
-      const c = pintar(u, v, face, r)
-      x.fillStyle = rgb(c[3] && this.noite > .15 ? c.slice(0, 3).map(n => n * (face === 'd' ? .92 : 1)) : tingir(c, SOMBRA[face], this.noite))
-      x.fillRect(u, v, 1, 1)
-    }
-    return tela
-  }
-
-  /** `m` diz que faces se veem: 1 cima, 2 esquerda, 4 direita. */
-  cubo(nome, m, cima = nome) {
-    const k = `${nome}|${cima}|${m}`
-    let tela = this.cubos.get(k)
-    if (tela) return tela
-    const { q, h } = this, s = .6 / q
-    this.cubos.set(k, tela = document.createElement('canvas'))
-    tela.width = 2 * q
-    tela.height = q + h + 1
-    const x = tela.getContext('2d')
-    x.imageSmoothingEnabled = false
-    const por = (t, ...m) => { x.setTransform(...m); x.drawImage(t, -s, -s, 1 + 2 * s, 1 + 2 * s) }
-    if (m & 2) por(this.face(nome, 'e'), q, q / 2, 0, h, 0, q / 2)
-    if (m & 4) por(this.face(nome, 'd'), q, -q / 2, 0, h, q, q)
-    if (m & 1) por(this.face(cima, 'c'), q, q / 2, -q, q / 2, q, 0)
-    return tela
   }
 }
 
@@ -161,23 +135,39 @@ const ICONES = {
 
 // ---------------------------------------------------------------- mundo
 
-/** O que a cidade, as centrais e o underground têm em comum. */
+const SOL = (() => { const v = [-.34, .58, .74], n = Math.hypot(...v); return v.map(c => c / n) })()
+const FOV = 32 * Math.PI / 180
+const SEM_SOMBRA = new URLSearchParams(location.search).get('sombras') === 'nao'      // para computadores lentos
+const RUMO = Math.PI / 4, INCLINA = Math.PI / 6          // de onde se via antes: do canto de x e y, 30° acima do chão
+
+/**
+ * O que a cidade, as centrais e o underground têm em comum. Cada cena diz o que há e o motor desenha em 3D.
+ * Por cima do 3D fica a tela 2D de sempre, para os letreiros e os balões.
+ */
 export class Mundo {
   constructor(tela, quieto) {
     this.tela = tela
-    this.g = tela.getContext('2d', { alpha: false })
+    this.g = tela.getContext('2d')
+    this.motor = Motor.de(tela)
+    if (!this.motor.atlas) this.motor.preparar(Object.keys(TEXTURAS), pintarTextura)
     this.quieto = quieto
     this.nitidez = Math.min(devicePixelRatio || 1, 2)
     this.paleta = new Paleta()
-    this.ouro = brilho(OURO)
-    this.centro = [0, 0]
-    this.q = this.fino = 8                                // meia largura de um bloco, em píxeis
+    this.alvo = [0, 0, 0]                                 // para onde a câmara olha
+    this.rumo = RUMO
+    this.inclina = INCLINA
+    this.distancia = 80
+    this.rodaLivre = true                                 // as salas só se veem dos lados que não têm parede
+    this.q = 8                                            // mais ou menos meio bloco, em píxeis, no sítio para onde se olha
     this.h = 9
     this.noite = 0
     this.L = this.A = this.tempo = 0
     this.mexida = false                                   // a pessoa mexeu na vista: já não se ajusta sozinha
     this.mudou = true
     this.poeira = []
+    this.forma = null                                     // com `girar`, as caixas rodam à volta de um ponto
+    this.dentroDe = null                                  // com `montar`, as caixas vão para a malha em vez de para este quadro
+    this.comecar()
   }
 
   // ------------------------------------------------ câmara
@@ -190,100 +180,266 @@ export class Mundo {
     this.L = L
     this.A = A
     if (!this.mexida) this.enquadrar()
+    this.olhar()
     this.mudou = true
   }
 
-  /** Mostra tudo, sem ficar nada por baixo do painel nem das abas. */
+  /** O espaço que a cena ocupa: [x0, y0, z0, x1, y1, z1]. Cada cena diz o seu. */
+  volume() { return [0, 0, 0, 30, 30, 10] }
+
+  /** Os pontos que têm de ficar à vista quando se mostra tudo. Por omissão, os cantos do volume. */
+  pontosDaVista() {
+    const [x0, y0, z0, x1, y1, z1] = this.volume(), p = []
+    for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) p.push([x, y, z])
+    return p
+  }
+
+  /** O centro da parte do ecrã que não fica tapada pelo painel nem pelas abas, e o tamanho dela. */
+  livre() {
+    const n = this.nitidez, largo = this.L / n > 1020
+    const esq = largo ? 380 * n : 0, cima = 70 * n, baixo = largo ? 16 * n : Math.min(400 * n, this.A * .5)
+    return { x: esq + (this.L - esq) / 2, y: cima + (this.A - cima - baixo) / 2, l: this.L - esq, a: this.A - cima - baixo }
+  }
+
+  /** Volta a fazer as contas da câmara. */
+  olhar() {
+    if (!this.L) return
+    const { rumo: t, inclina: f, distancia: d, alvo } = this, ct = Math.cos(t), st = Math.sin(t), cf = Math.cos(f), sf = Math.sin(f)
+    // A vista de sempre tinha o x a ir para a direita e o y para a esquerda: é um espelho de um mundo normal, e assim continua.
+    const tras = [cf * ct, cf * st, sf], direita = [st, -ct, 0], cima = [-sf * ct, -sf * st, cf]
+    this.olho = alvo.map((a, k) => a + tras[k] * d)
+    Object.assign(this, { tras, direita, cima })
+    const livre = this.livre(), dx = (livre.x - this.L / 2) / (this.L / 2), dy = -(livre.y - this.A / 2) / (this.A / 2)
+    const lente = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, dx, dy, 0, 1])
+    const perto = Math.max(.3, d * .03), longe = d * 3 + 400
+    this.vp = mat.mult(lente, mat.mult(mat.perspetiva(FOV, this.L / this.A, perto, longe), mat.vista(direita, cima, tras, this.olho)))
+    this.inv = mat.inversa(this.vp)
+    this.focal = this.A / 2 / Math.tan(FOV / 2)
+    this.q = this.focal / d / 1.118
+    this.h = this.q * 1.12
+  }
+
+  /** Mostra tudo, de frente e sem ficar nada por baixo do painel nem das abas. */
   enquadrar() {
     if (!this.L) return
-    const { e, d, c, b } = this.limites(), n = this.nitidez, largo = this.L / n > 1020
-    const esq = largo ? 380 * n : 0, cima = 70 * n, baixo = largo ? 16 * n : Math.min(400 * n, this.A * .5)
-    this.ampliar(Math.floor(Math.min((this.L - esq) / (d - e), (this.A - cima - baixo) / (b - c)) + .15))
-    this.centro = [esq + (this.L - esq) / 2 - (e + d) / 2 * this.q, cima + (this.A - cima - baixo) / 2 - (c + b) / 2 * this.q].map(Math.round)
-    this.mexida = false
-  }
-
-  ampliar(q) {
-    this.fino = Math.min(44 * this.nitidez, Math.max(2, q))
-    this.q = Math.round(this.fino)
-    this.h = Math.max(2, Math.round(this.q * 1.12))
+    const [x0, y0, z0, x1, y1, z1] = this.volume(), cantos = this.pontosDaVista()
+    Object.assign(this, { alvo: [(x0 + x1) / 2, (y0 + y1) / 2, z0 + (z1 - z0) * .3], rumo: RUMO, inclina: INCLINA, mexida: false })
+    this.distancia = Math.hypot(x1 - x0, y1 - y0, z1 - z0) * 1.6
+    const livre = this.livre()
+    for (let k = 0; k < 6; k++) {                          // aproxima-se aos poucos do tamanho certo
+      this.olhar()
+      const p = cantos.map(c => this.ponto(...c)), xs = p.map(v => v[0]), ys = p.map(v => v[1])
+      const l = Math.max(...xs) - Math.min(...xs), a = Math.max(...ys) - Math.min(...ys)
+      const meio = [(Math.max(...xs) + Math.min(...xs)) / 2 - livre.x, (Math.max(...ys) + Math.min(...ys)) / 2 - livre.y], e = this.focal / this.distancia
+      this.alvo = this.alvo.map((v, i) => v + (this.direita[i] * meio[0] - this.cima[i] * meio[1]) / e)
+      this.distancia *= Math.max(l / livre.l, a / livre.a) * 1.04
+    }
+    this.longe = Math.max(60, this.distancia * 2.5)
+    this.olhar()
     this.mudou = true
   }
 
+  /** Aproxima ou afasta, na direção do sítio onde está o rato. */
   aproximar(vezes, px, py) {
-    const x = px === undefined ? this.L / 2 : px * this.nitidez, y = py === undefined ? this.A / 2 : py * this.nitidez, antes = this.q
-    this.ampliar(this.fino * vezes)
-    const f = this.q / antes
-    this.centro = [x - (x - this.centro[0]) * f, y - (y - this.centro[1]) * f].map(Math.round)
-    this.mexida = true
-  }
-
-  arrastar(dx, dy) {
-    this.centro = [this.centro[0] + Math.round(dx * this.nitidez), this.centro[1] + Math.round(dy * this.nitidez)]
+    const antes = this.distancia, d = Math.min(this.longe ?? 400, Math.max(4, antes / vezes))
+    if (px !== undefined) {
+      const chao = this.noChao(px * this.nitidez, py * this.nitidez, this.alvo[2])
+      if (chao) this.alvo = this.alvo.map((v, i) => v + (chao[i] - v) * (1 - d / antes))
+    }
+    this.distancia = d
+    this.olhar()
     this.mexida = this.mudou = true
   }
 
-  ponto(x, y, z = 0) { return [this.centro[0] + (x - y) * this.q, this.centro[1] + (x + y) * this.q / 2 - z * this.h] }
+  /** Arrasta a cidade com o rato: o que está debaixo dele vai com ele. */
+  arrastar(dx, dy) {
+    const e = this.focal / this.distancia, n = this.nitidez, frente = [-Math.cos(this.rumo), -Math.sin(this.rumo), 0], s = Math.max(.35, Math.sin(this.inclina))
+    this.alvo = this.alvo.map((v, i) => v - this.direita[i] * dx * n / e + frente[i] * dy * n / e / s)
+    this.olhar()
+    this.mexida = this.mudou = true
+  }
 
-  /** Um ponto do ecrã está por cima desta caixa? */
-  dentro(px, py, x, y, z, l, c, a) {
-    const [cx, cy] = this.ponto(x + l / 2, y + c / 2, z), meia = (l + c) / 2 * this.q, fora = Math.abs(px - cx)
-    if (fora > meia) return false
-    const folga = (meia - fora) / 2
-    return py < cy + folga && py > cy - folga - a * this.h
+  /** Roda à volta do sítio para onde se olha e inclina a vista. */
+  orbitar(dx, dy) {
+    this.rumoAlvo = undefined
+    this.rumo -= dx * .009
+    if (!this.rodaLivre) this.rumo = Math.min(Math.PI / 2 - .1, Math.max(.1, this.rumo))
+    this.inclina = Math.min(1.45, Math.max(.1, this.inclina + dy * .006))
+    this.olhar()
+    this.mexida = this.mudou = true
+  }
+
+  /** Roda a vista devagar, de um oitavo de volta de cada vez. */
+  virar(angulo) {
+    const alvo = (this.rumoAlvo ?? this.rumo) + angulo
+    this.rumoAlvo = this.rodaLivre ? alvo : Math.min(Math.PI / 2 - .1, Math.max(.1, alvo))
+    this.mexida = this.mudou = true
+  }
+
+  ponto(x, y, z = 0) {
+    const [a, b, , w] = mat.aplicar(this.vp, x, y, z)
+    if (w <= 0) return [-1e6, -1e6]                       // atrás da câmara
+    return [(a + 1) / 2 * this.L, (1 - b) / 2 * this.A]
+  }
+
+  /** Quantos píxeis tem um bloco a esta distância. */
+  escala(x, y, z) { return this.focal / Math.max(.01, mat.aplicar(this.vp, x, y, z)[3]) }
+
+  /** O raio que sai do olho por um píxel do ecrã: [origem, direção]. */
+  raio(px, py) {
+    const nx = px / this.L * 2 - 1, ny = 1 - py / this.A * 2, a = mat.aplicar(this.inv, nx, ny, -1), b = mat.aplicar(this.inv, nx, ny, 1)
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], n = Math.hypot(...d)
+    return [a.slice(0, 3), d.map(v => v / n)]
+  }
+
+  noChao(px, py, z) {
+    const [o, d] = this.raio(px, py)
+    if (Math.abs(d[2]) < 1e-4) return null
+    const t = (z - o[2]) / d[2]
+    return t > 0 ? [o[0] + d[0] * t, o[1] + d[1] * t, z] : null
+  }
+
+  /** O rato (em píxeis da tela) está por cima desta caixa? Devolve a que distância, ou false. */
+  dentro(px, py, x, y, z, l, c, a) { return this.cruzar(...this.raio(px, py), { x, y, z, l, c, a }) }
+
+  /** O mesmo, para uma caixa rodada { x, y, z, l, c, a, cx, cy, angulo }, como as que `desenharClawd` devolve. */
+  tocaEm(px, py, caixa) {
+    if (!caixa) return false
+    const [o, d] = this.raio(px, py), co = Math.cos(-caixa.angulo), si = Math.sin(-caixa.angulo)
+    const rodar = (x, y) => [x * co - y * si, x * si + y * co], [ox, oy] = rodar(o[0] - caixa.cx, o[1] - caixa.cy)
+    return this.cruzar([ox + caixa.cx, oy + caixa.cy, o[2]], [...rodar(d[0], d[1]), d[2]], caixa)
+  }
+
+  /** Onde um raio entra numa caixa, ou false se não lhe toca. */
+  cruzar(o, d, { x, y, z, l, c, a }) {
+    const lo = [x, y, z], hi = [x + l, y + c, z + a]
+    let t0 = 0, t1 = Infinity
+    for (let i = 0; i < 3; i++) {
+      if (Math.abs(d[i]) < 1e-9) { if (o[i] < lo[i] || o[i] > hi[i]) return false; continue }
+      let a1 = (lo[i] - o[i]) / d[i], a2 = (hi[i] - o[i]) / d[i]
+      if (a1 > a2) [a1, a2] = [a2, a1]
+      t0 = Math.max(t0, a1); t1 = Math.min(t1, a2)
+      if (t0 > t1) return false
+    }
+    return t0 || 1e-6
+  }
+
+  /** Uma esfera com este centro e raio pode estar à vista? */
+  visivel(x, y, z, r) {
+    const w = mat.aplicar(this.vp, x, y, z)[3]
+    if (w < -r) return false
+    const [a, b] = this.ponto(x, y, z), m = r * this.focal / Math.max(1, w)
+    return w <= 0 || (a > -m && a < this.L + m && b > -m && b < this.A + m)
+  }
+
+  // ------------------------------------------------ um quadro
+
+  /** Começa um quadro: limpa a tela de cima e a lista do que há para desenhar. */
+  comecar() {
+    this.cena = { pecas: [], opaco: new Monte(), vidro: new Monte(), brilhos: [] }
+    if (!this.L) return
+    this.olhar()
+    this.g.setTransform(1, 0, 0, 1, 0, 0)
+    this.g.globalAlpha = 1
+    this.g.clearRect(0, 0, this.L, this.A)
+  }
+
+  /** Acaba o quadro: o motor desenha tudo de uma vez, com as sombras do sol. */
+  entregar() {
+    if (!this.L) return
+    const [x0, y0, z0, x1, y1, z1] = this.volume(), meio = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], R = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 2
+    const olho = meio.map((v, i) => v + SOL[i] * R * 2), d = [SOL[1], -SOL[0], 0].map(v => v / Math.hypot(SOL[0], SOL[1]))
+    const c = [SOL[1] * d[2] - SOL[2] * d[1], SOL[2] * d[0] - SOL[0] * d[2], SOL[0] * d[1] - SOL[1] * d[0]]
+    const luz = mat.mult(mat.orto(R, R * .5, R * 3.5), mat.vista(d, c, SOL, olho))
+    this.motor.desenhar({ ...this.cena, vp: this.vp, luz, sol: SOL, noite: this.noite, L: this.L, A: this.A, direita: this.direita, cima: this.cima, semSombra: SEM_SOMBRA })
+  }
+
+  /** Desenha a cena toda. */
+  mostrar() {
+    if (this.rumoAlvo !== undefined) {
+      const falta = this.rumoAlvo - this.rumo
+      if (Math.abs(falta) < .002 || this.quieto) { this.rumo = this.rumoAlvo; this.rumoAlvo = undefined }
+      else this.rumo += falta * .2
+      this.mudou = true
+    }
+    this.comecar()
+    this.desenhar()
+    this.entregar()
+  }
+
+  /** A cor por trás de tudo: uma só, ou [cima, meio, baixo] para um céu. */
+  pintarFundo(cor) {
+    const css = Array.isArray(cor) ? `linear-gradient(${rgb(cor[0])}, ${rgb(cor[1])} 60%, ${rgb(cor[2])})` : cor
+    if (css !== this.motor.fundo) this.motor.tela.style.background = this.motor.fundo = css
   }
 
   // ------------------------------------------------ peças
 
   tom(c, f = 1, a = 1) { return rgb(tingir(c, f, this.noite), a) }
 
-  bloco(nome, x, y, z, m = 7, cima) {
-    const [a, b] = this.ponto(x, y, z)
-    this.g.drawImage(this.paleta.cubo(nome, m, cima), Math.round(a - this.q), Math.round(b - this.h))
+  /** Para onde vão as peças: para a malha que se está a montar, para o vidro ou para este quadro. */
+  monte(alfa) { return this.dentroDe ?? (alfa < 1 ? this.cena.vidro : this.cena.opaco) }
+
+  /** Roda as caixas que se desenharem dentro de `fazer`, à volta de (cx, cy). */
+  girar(cx, cy, angulo, fazer) {
+    const antes = this.forma
+    this.forma = { cx, cy, c: Math.cos(angulo), s: Math.sin(angulo) }
+    try { return fazer() } finally { this.forma = antes }
   }
 
-  /** Uma caixa lisa de qualquer tamanho. Com `brilha`, a noite não a escurece. */
+  rodado(p) {
+    const f = this.forma
+    if (!f) return p
+    const x = p[0] - f.cx, y = p[1] - f.cy
+    return [f.cx + x * f.c - y * f.s, f.cy + x * f.s + y * f.c, p[2]]
+  }
+
+  bloco(nome, x, y, z) {
+    const m = this.monte(1), uv = this.motor.uv
+    for (const { n, face, cantos } of FACES) {
+      const [u0, v0, u1, v1] = uv.get(face + nome)
+      m.quadra(cantos.map(([a, b, c]) => this.rodado([x + a, y + b, z + c])), n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [1, 1, 1, 1], 0)
+    }
+  }
+
+  /** Uma caixa lisa de qualquer tamanho. Com `brilha`, a noite não a escurece. A transparência vem de `g.globalAlpha`. */
   caixa(x, y, z, l, c, a, cor, brilha) {
-    const g = this.g, { q, h } = this, [px, py] = this.ponto(x, y, z + a), t = brilha ? (k, f) => rgb(k.map(v => Math.min(255, v * f))) : (k, f) => this.tom(k, f)
-    const ex = px - c * q, ey = py + c * q / 2, dx = px + l * q, dy = py + l * q / 2, bx = px + (l - c) * q, by = py + (l + c) * q / 2, f = a * h
-    g.fillStyle = t(cor, .84)
-    g.beginPath(); g.moveTo(ex, ey); g.lineTo(bx, by); g.lineTo(bx, by + f); g.lineTo(ex, ey + f); g.fill()
-    g.fillStyle = t(cor, .66)
-    g.beginPath(); g.moveTo(dx, dy); g.lineTo(bx, by); g.lineTo(bx, by + f); g.lineTo(dx, dy + f); g.fill()
-    g.fillStyle = t(cor, 1.06)
-    g.beginPath(); g.moveTo(px, py); g.lineTo(dx, dy); g.lineTo(bx, by); g.lineTo(ex, ey); g.fill()
+    const alfa = this.g.globalAlpha, m = this.monte(alfa), [u, v] = this.motor.branco, k = [cor[0] / 255, cor[1] / 255, cor[2] / 255, alfa], f = this.forma
+    for (const { n, cantos } of FACES) {
+      const nor = f ? [n[0] * f.c - n[1] * f.s, n[0] * f.s + n[1] * f.c, n[2]] : n
+      m.quadra(cantos.map(([i, j, w]) => this.rodado([x + i * l, y + j * c, z + w * a])), nor, [[u, v], [u, v], [u, v], [u, v]], k, brilha ? 1 : 0)
+    }
   }
 
-  luzir(x, y, z, raio, forca) {
-    const [a, b] = this.ponto(x, y, z), r = raio * this.q
-    this.g.globalAlpha = Math.min(1, forca)
-    this.g.drawImage(this.ouro, a - r, b - r, r * 2, r * 2)
-    this.g.globalAlpha = 1
+  /** Um polígono plano, com os cantos [x, y, z] e a normal `n` para onde está virado. */
+  poligono(pontos, cor, n = [0, 0, 1], brilha = false, alfa = this.g.globalAlpha) {
+    const m = this.monte(alfa), [u, v] = this.motor.branco, k = [cor[0] / 255, cor[1] / 255, cor[2] / 255, alfa]
+    for (let i = 1; i < pontos.length - 1; i++) m.quadra([pontos[0], pontos[i], pontos[i + 1], pontos[i + 1]].map(p => this.rodado(p)), n, [[u, v], [u, v], [u, v], [u, v]], k, brilha ? 1 : 0)
   }
 
-  /** Junta muitos blocos [x, y, z, lado, cima] numa só imagem. Só se pintam as faces que se veem. */
-  montar(blocos, l, c, alto, tela = document.createElement('canvas')) {
-    const { q, h } = this, ha = new Set(), k = (x, y, z) => x + y * 64 + z * 4096
+  luzir(x, y, z, raio, forca) { this.cena.brilhos.push([x, y, z, raio * .9, forca]) }
+
+  /**
+   * Junta muitos blocos [x, y, z, lado, cima] numa malha, só com as faces que se podem ver.
+   * `extra()` pode juntar-lhe caixas e polígonos. Uma malha antiga, se a houver, é reaproveitada.
+   */
+  montar(blocos, l, c, alto, antiga, extra) {
+    const ha = new Set(), k = (x, y, z) => x + y * 256 + z * 65536, uv = this.motor.uv, m = new Monte()
     for (const [x, y, z] of blocos) ha.add(k(x, y, z))
-    tela.width = (l + c) * q
-    tela.height = Math.ceil((l + c) * q / 2) + alto * h + 1
-    const g = tela.getContext('2d')
-    for (const [x, y, z, lado, cima] of blocos) {
-      const m = !ha.has(k(x, y, z + 1)) | !ha.has(k(x, y + 1, z)) << 1 | !ha.has(k(x + 1, y, z)) << 2
-      if (m) g.drawImage(this.paleta.cubo(lado, m, cima), (x - y + c - 1) * q, Math.floor((x + y) * q / 2) + (alto - z - 1) * h)
+    for (const [x, y, z, lado, cima = lado] of blocos) for (const { n, face, cantos } of FACES) {
+      if (ha.has(k(x + n[0], y + n[1], z + n[2])) || (n[2] < 0 && z === 0)) continue
+      const [u0, v0, u1, v1] = uv.get(face + (n[2] > 0 ? cima : lado))
+      m.quadra(cantos.map(([a, b, d]) => [x + a, y + b, z + d]), n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], [1, 1, 1, 1], 0)
     }
-    return { tela, q, ox: c * q, oy: alto * h }
+    if (extra) {
+      this.dentroDe = m
+      try { extra() } finally { this.dentroDe = null }
+    }
+    return { malha: this.motor.enviar(m, antiga?.malha), l, c, alto }
   }
 
-  /** Põe uma imagem de `montar` com o canto de trás em (x, y, z). `estica` serve para os saltos. */
-  colar(i, x, y, z = 0, estica = 1) {
-    const [a, b] = this.ponto(x, y, z), k = this.q / i.q
-    if (k === 1 && estica === 1) this.g.drawImage(i.tela, Math.round(a - i.ox), Math.round(b - i.oy))
-    else {
-      const chao = i.tela.height - i.oy, alto = i.tela.height * k * estica
-      this.g.drawImage(i.tela, a - i.ox * k, b + chao * k - alto, i.tela.width * k, alto)
-    }
-  }
+  /** Põe uma malha de `montar` com o canto de trás em (x, y, z). `estica` serve para os saltos. */
+  colar(i, x, y, z = 0, estica = 1) { this.cena.pecas.push([i.malha, x, y, z, estica]) }
 
   /** Um letreiro espetado num ponto. Devolve onde ficou, para se poder clicar nele. */
   escrever(texto, x, y, z, letra = '#ffc448', fundo = '#1c2a22', largura = 0) {
@@ -374,34 +530,26 @@ export class Mundo {
 
   /** Uma pessoa de blocos. `queixa` é o que falta: fica vermelha, levanta os braços e mostra-o num balão. */
   pessoa(e, x, y, z = 0, queixa = null) {
-    const g = this.g, { q, h } = this, anda = this.quieto ? 0 : Math.sin(this.tempo * e.v * 8 + e.fase) * (e.parado ? 0 : 1)
+    const anda = this.quieto ? 0 : Math.sin(this.tempo * e.v * 8 + e.fase) * (e.parado ? 0 : 1)
     const salto = queixa && !this.quieto ? Math.abs(Math.sin(this.tempo * 7 + e.fase)) * .25 : 0
     const roupa = e.obreiro ? [246, 130, 38] : e.roupa, pele = queixa ? misturar(e.pele, [226, 44, 30], .6) : e.pele
     const topo = e.obreiro ? [255, 214, 50] : e.cabelo, s = z + salto
-    if (q < 9) {                                          // ao longe bastam quatro retângulos
-      const [a, b] = this.ponto(x, y, s), p = (c, dx, dy, l, al) => { g.fillStyle = this.tom(c); g.fillRect(Math.round(a + dx * q), Math.round(b - dy * h), Math.max(1, Math.round(l * q)), Math.max(1, Math.round(al * h))) }
-      p([48, 56, 96], -.22, .6, .44, .6)
-      p(roupa, -.3, 1.2, .6, .6)
-      p(pele, -.24, 1.65, .48, .45)
-      p(topo, -.24, 1.72, .48, .18)
-    } else {
-      const aoX = e.eixo === 'x', peca = (dx, dy, dz, l, c, a, cor) => aoX ? this.caixa(x + dx, y + dy, s + dz, l, c, a, cor) : this.caixa(x + dy, y + dx, s + dz, c, l, a, cor)
-      const d = anda * .16
-      peca(-.11 + d, -.22, 0, .22, .2, .6, [48, 56, 96])
-      peca(-.11 - d, .02, 0, .22, .2, .6, [56, 64, 110])
-      const braco = queixa ? 1.05 : .62
-      peca(-.09 - d, -.38, braco, .18, .15, .55, queixa ? pele : roupa)
-      peca(-.14, -.23, .6, .28, .46, .6, roupa)
-      peca(-.09 + d, .23, braco, .18, .15, .55, queixa ? pele : roupa)
-      peca(-.21, -.21, 1.2, .42, .42, .34, pele)
-      peca(-.23, -.23, 1.5, .46, .46, .14, topo)
-      if (e.sentido > 0) for (const o of [-.13, .05]) peca(.2, o, 1.34, .02, .08, .08, [30, 30, 40])      // os olhos, se vier para cá
-    }
+    const aoX = e.eixo === 'x', peca = (dx, dy, dz, l, c, a, cor) => aoX ? this.caixa(x + dx, y + dy, s + dz, l, c, a, cor) : this.caixa(x + dy, y + dx, s + dz, c, l, a, cor)
+    const d = anda * .16
+    peca(-.11 + d, -.22, 0, .22, .2, .6, [48, 56, 96])
+    peca(-.11 - d, .02, 0, .22, .2, .6, [56, 64, 110])
+    const braco = queixa ? 1.05 : .62
+    peca(-.09 - d, -.38, braco, .18, .15, .55, queixa ? pele : roupa)
+    peca(-.14, -.23, .6, .28, .46, .6, roupa)
+    peca(-.09 + d, .23, braco, .18, .15, .55, queixa ? pele : roupa)
+    peca(-.21, -.21, 1.2, .42, .42, .34, pele)
+    peca(-.23, -.23, 1.5, .46, .46, .14, topo)
+    for (const o of [-.13, .05]) peca(e.sentido > 0 ? .2 : -.22, o, 1.34, .02, .08, .08, [30, 30, 40])      // os olhos, para onde vai
     if (queixa) this.balao(queixa, x, y, s + 1.9)
   }
 
   balao(queixa, x, y, z) {
-    const g = this.g, [cor, ...linhas] = ICONES[queixa], s = Math.max(Math.round(this.nitidez * 1.5), Math.round(this.q / 9)), [px, py] = this.ponto(x, y, z)
+    const g = this.g, [cor, ...linhas] = ICONES[queixa], s = Math.max(Math.round(this.nitidez * 1.5), Math.round(this.escala(x, y, z) / 10)), [px, py] = this.ponto(x, y, z)
     const a = Math.round(px - 3.5 * s), b = Math.round(py - 9 * s)
     g.fillStyle = '#fffdf4'
     g.fillRect(a, b, 7 * s, 7 * s)

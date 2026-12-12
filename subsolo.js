@@ -80,14 +80,13 @@ export class Subsolo extends Mundo {
     this.mineiros.push(this.nascer({ obreiro: true, parado: true, mineiro: true, eixo: 'y', sentido: 1, linha: rua.gx, faixa: .6, pos: rua.gy * PASSO + RUA + 2 + i % 4, c: rua }))
   }
 
-  limites() {
-    let e = 0, d = 0, c = 0, b = 0
+  volume() {
+    let x0 = 0, y0 = 0, x1 = PASSO, y1 = PASSO
     for (const { gx, gy } of this.ordem) {
       if (!this.tudo && (Math.abs(gx) > 1 || Math.abs(gy) > 1)) continue        // começa-se perto, no meio
-      const x = gx * PASSO, y = gy * PASSO
-      e = Math.min(e, x - y - PASSO); d = Math.max(d, x + PASSO - y); c = Math.min(c, (x + y) / 2); b = Math.max(b, (x + y) / 2 + PASSO)
+      x0 = Math.min(x0, gx * PASSO); y0 = Math.min(y0, gy * PASSO); x1 = Math.max(x1, gx * PASSO + PASSO); y1 = Math.max(y1, gy * PASSO + PASSO)
     }
-    return { e: e - 2, d: d + 2, c: c - 3, b: b + 4 }
+    return [x0, y0, -2, x1, y1, ALTO]
   }
 
   blocos(c) { return c.blocos ??= blocosDe(this.andarAtual, this.dia, c.k).filter(b => !c.foram.has(b.id)) }
@@ -98,16 +97,18 @@ export class Subsolo extends Mundo {
     const dar = (o, a, b, c) => { const [u, v] = this.ponto(a, b, c); return { o, x: u / n, y: v / n } }
     for (const o of this.bichos) { const [a, b] = onde(o); if (this.dentro(x, y, a - .7, b - .7, -.2, 1.4, 1.4, 1.6)) return dar(o, a, b, 1.5) }
     for (const o of this.lodos) if (this.dentro(x, y, o.x - .1, o.y - .1, o.z, 1.2, 1.2, 1.2)) return dar(o, o.x + .5, o.y + .5, 1)
-    for (let i = this.ordem.length - 1; i >= 0; i--) {
-      const c = this.ordem[i], a = c.gx * PASSO + RUA, b = c.gy * PASSO + RUA
+    let perto = Infinity, achado = null
+    for (const c of this.ordem) {
+      const a = c.gx * PASSO + RUA, b = c.gy * PASSO + RUA
       if (!this.dentro(x, y, a, b, 0, LADO, LADO, ALTO)) continue
-      const blocos = this.blocos(c)
-      for (let j = blocos.length - 1; j >= 0; j--) {
-        const p = blocos[j]
-        if (this.dentro(x, y, a + p.x, b + p.y, p.z, 1, 1, 1)) return dar({ especie: 'bloco', id: `${c.k}:${p.id}`, tipo: p.tipo, x: a + p.x, y: b + p.y, z: p.z }, a + p.x, b + p.y, p.z + 1)
+      for (const p of this.blocos(c)) {
+        const t = this.dentro(x, y, a + p.x, b + p.y, p.z, 1, 1, 1)
+        if (t && t < perto) { perto = t; achado = { c, p, a, b } }
       }
     }
-    return null
+    if (!achado) return null
+    const { c, p, a, b } = achado
+    return dar({ especie: 'bloco', id: `${c.k}:${p.id}`, tipo: p.tipo, x: a + p.x, y: b + p.y, z: p.z }, a + p.x, b + p.y, p.z + 1)
   }
 
   corDe(o) { return o.especie === 'bicho' ? this.vista.bicho : o.especie === 'lodo' ? [112, 120, 52] : { ouro: OURO, diamante: [110, 230, 226], ferro: [222, 180, 150], carvao: [50, 50, 54], bau: [176, 116, 52], cristal: [186, 130, 236], cogumelo: [200, 60, 50], terra: [134, 96, 67], musgo: [92, 124, 66] }[o.tipo] ?? [120, 120, 126] }
@@ -162,15 +163,9 @@ export class Subsolo extends Mundo {
 
   pintar(c) {
     const blocos = this.blocos(c), ha = new Set(blocos.map(b => b.id))
-    c.imagem = this.montar(blocos.map(b => [b.x, b.y, b.z, textura(b.tipo, this.andarAtual)]), LADO, LADO, ALTO, c.imagem?.tela)
-    const g = c.imagem.tela.getContext('2d'), { q, h } = this
-    for (const b of blocos) {                             // o brilho fica já na imagem, só no que se vê
-      if (!BRILHA[b.tipo] || (ha.has(`${b.x}${b.y}${b.z + 1}`) && ha.has(`${b.x + 1}${b.y}${b.z}`) && ha.has(`${b.x}${b.y + 1}${b.z}`))) continue
-      const r = (b.tipo === 'diamante' ? 2.4 : 1.8) * q
-      g.globalAlpha = BRILHA[b.tipo]
-      g.drawImage(this.ouro, (b.x - b.y + LADO) * q - r, (b.x + b.y + 1.2) * q / 2 + (ALTO - b.z - .6) * h - r, r * 2, r * 2)
-    }
-    g.globalAlpha = 1
+    c.imagem = this.montar(blocos.map(b => [b.x, b.y, b.z, textura(b.tipo, this.andarAtual)]), LADO, LADO, ALTO, c.imagem)
+    const tapado = b => [[0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]].every(([u, v, w]) => ha.has(`${b.x + u}${b.y + v}${b.z + w}`))
+    c.brilhos = blocos.filter(b => BRILHA[b.tipo] && !tapado(b))                   // só brilha o que se vê
     c.lago = sitioDe(this.andarAtual, c.k) === 'lago'
     c.sujo = false
   }
@@ -200,16 +195,12 @@ export class Subsolo extends Mundo {
   }
 
   desenhar() {
-    const v = this.vista, g = this.g, m = PASSO * this.q, t = this.tempo
+    const v = this.vista, t = this.tempo
     this.noite = v.noite
     if (this.paleta.preparar(this.q, this.h, this.noite)) { this.imagens.clear(); for (const c of this.ordem) c.sujo = true }
     this.mudou = false
-    g.fillStyle = v.fundo
-    g.fillRect(0, 0, this.L, this.A)
-    const aVista = this.aVista = this.ordem.filter(c => {
-      const [a, b] = this.ponto(c.gx * PASSO + 5, c.gy * PASSO + 5)
-      return a > -m && a < this.L + m && b > -m && b < this.A + m
-    })
+    this.pintarFundo(v.fundo)
+    const aVista = this.aVista = this.ordem.filter(c => this.visivel(c.gx * PASSO + 5, c.gy * PASSO + 5, 1, PASSO))
     const prazo = performance.now() + 6
     for (const c of aVista) if (!c.imagem || (c.sujo && !this.mudou)) { this.pintar(c); this.mudou = performance.now() > prazo }
     for (const c of this.ordem) c.gente.length = c.lodos.length = 0
@@ -217,16 +208,10 @@ export class Subsolo extends Mundo {
     for (const e of [...this.mineiros, ...this.bichos]) e.c.gente.push(e)
     for (const o of this.lodos) o.c.gente.push(o)
     for (const c of aVista) this.colar(this.chao(c.sorte % 3), c.gx * PASSO, c.gy * PASSO, -2)
-    g.fillStyle = this.andarAtual === 2 ? `rgb(${v.espuma.join(' ')})` : this.tom(v.espuma)      // a corrente, toda de uma vez
-    g.beginPath()
-    for (const c of aVista) for (let k = 0; k < 4; k++) {
+    for (const c of aVista) for (let k = 0; k < 4; k++) {                          // a corrente
       const x = c.gx * PASSO, y = c.gy * PASSO, p = (this.escoa + k * 2.5) % PASSO, d = 1.3 + k % 2 * .9
-      for (const [a, b, l, f] of [[x + p, y + d, .7, .3], [x + d, y + p, .3, .7]]) {
-        const [u, w] = this.ponto(a, b), q = this.q
-        g.moveTo(u, w); g.lineTo(u + l * q, w + l * q / 2); g.lineTo(u + (l - f) * q, w + (l + f) * q / 2); g.lineTo(u - f * q, w + f * q / 2); g.closePath()
-      }
+      for (const [a, b, l, f] of [[x + p, y + d, .7, .3], [x + d, y + p, .3, .7]]) this.poligono([[a, b, .02], [a + l, b, .02], [a + l, b + f, .02], [a, b + f, .02]], v.espuma, [0, 0, 1], this.andarAtual === 2)
     }
-    g.fill()
     const fundura = e => { const [a, b] = e.especie === 'lodo' ? [e.x + .5, e.y + .5] : onde(e); return a + b }
     for (const c of aVista) {
       const x = c.gx * PASSO, y = c.gy * PASSO
@@ -243,6 +228,7 @@ export class Subsolo extends Mundo {
         else { const [a, b] = onde(e); this.pessoa(e, a, b); this.luzir(a, b, 1.6, 2.6, .5) }
       }
       this.colar(c.imagem, x + RUA, y + RUA)
+      for (const b of c.brilhos ?? []) this.luzir(x + RUA + b.x + .5, y + RUA + b.y + .5, b.z + .6, b.tipo === 'diamante' ? 2.4 : 1.8, BRILHA[b.tipo])
       if (c.lago) this.colar(this.lago(), x + RUA + 2, y + RUA + 2, -.1)
     }
     if (this.mira) this.apontado(this.mira)
@@ -258,9 +244,8 @@ export class Subsolo extends Mundo {
     for (const [cor, grosso] of [['rgb(0 0 0 / .8)', 4], ['#fff', 1.6]]) {
       g.strokeStyle = cor
       g.lineWidth = grosso * this.nitidez
-      linha([0, 0, 1], [1, 0, 1], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1])
-      linha([0, 1, 1], [1, 1, 1], [1, 0, 1])
-      linha([1, 1, 1], [1, 1, 0])
+      linha([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1])      // as doze arestas
+      linha([1, 0, 0], [1, 0, 1]); linha([1, 1, 0], [1, 1, 1]); linha([0, 1, 0], [0, 1, 1])
     }
     if (this.picada.id !== o.id || !this.picada.golpes) return
     const [a, b] = p(.5, .5, .5), s = Math.max(1, Math.round(this.q / 8))

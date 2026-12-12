@@ -51,34 +51,39 @@ const corridas = linha => {
 }
 
 /**
- * O Clawd, desenhado em píxeis e virado para quem vê, como uma figura de papel com espessura.
- * Fica de pé no ponto (x, y, z); `k` é a largura de cada píxel em blocos. Como no Claude Code, cada píxel é o dobro de alto. Devolve o retângulo que ocupa no ecrã.
+ * O Clawd, feito de blocos e virado para o canto de onde se via a cidade, como uma figura de barro com espessura.
+ * Fica de pé no ponto (x, y, z); `k` é a largura de cada píxel em blocos. Como no Claude Code, cada píxel é o dobro de alto.
+ * Devolve a caixa que ocupa, para se poder clicar nele com `tocaEm`.
  * `olhos` é 'abertos', 'fechados' ou 'contentes'; `bracos` levanta os braços; `olhar` desvia os olhos, de -1 a 1.
  */
-export function desenharClawd(m, x, y, z, k, { olhos = 'abertos', bracos = [0, 0], olhar = [0, 0], sombra = true } = {}) {
-  const g = m.g, P = k * m.q, H = 2 * P, [cx, cy] = m.ponto(x, y, z), e = P * .55, esq = cx - 8 * P
-  if (sombra) {
-    g.fillStyle = 'rgb(0 0 0 / .22)'
-    g.beginPath(); g.ellipse(cx + e / 2, m.ponto(x, y, 0)[1], 8.5 * P, 2.2 * P, 0, 0, 7); g.fill()
-  }
-  const sitio = (i, r) => [esq + i * P, cy - (5 - r) * H - (r === 2 && (i < 2 || i > 13) ? bracos[i < 2 ? 0 : 1] * H * .5 : 0)]
-  const pixel = (a, b, l, h) => g.fillRect(Math.round(a), Math.round(b), Math.max(1, Math.round(a + l) - Math.round(a)), Math.max(1, Math.round(b + h) - Math.round(b)))
-  for (const [dx, dy, cor] of [[e, -e * .55, m.tom(BARRO, .62)], [0, 0, m.tom(BARRO, 1)]]) {               // primeiro o lado, depois a frente
-    g.fillStyle = cor
-    CLAWD.forEach((linha, r) => { for (let i = 0; i < 16; i++) if (linha[i] === '#' || (r === 1 && OLHOS.includes(i))) { const [a, b] = sitio(i, r); pixel(a + dx, b + dy, P, H) } })
-  }
-  g.fillStyle = m.tom(BARRO, 1.14)                        // a luz de cima
-  pixel(esq + 2 * P, cy - 5 * H, 12 * P, H * .1)
-  const [ox, oz] = olhar, alto = olhos === 'fechados' ? .22 : olhos === 'contentes' ? .4 : 1, desce = olhos === 'fechados' ? .62 : 0
-  g.fillStyle = 'rgb(26 22 22)'
-  for (const i of OLHOS) { const [a, b] = sitio(i, 1); pixel(a + ox * P * .3, b + desce * H - oz * H * .2, P, alto * H) }
-  return [esq, cy - 5 * H - e - H, 16 * P + e, 5 * H + e + H]
+export function desenharClawd(m, x, y, z, k, { olhos = 'abertos', bracos = [0, 0], olhar = [0, 0] } = {}) {
+  const H = 2 * k, fundo = 3 * k, esq = x - 8 * k, tras = y - fundo / 2
+  m.girar(x, y, -Math.PI / 4, () => {
+    CLAWD.forEach((linha, r) => {
+      const cheia = [...linha].map((c, i) => c === '#' || (r === 1 && OLHOS.includes(i)) ? '#' : '.').join('')
+      for (const [i, j] of corridas(cheia)) {
+        // Na linha dos braços, os bocados de fora sobem quando ele acena.
+        const partes = r === 2 ? [[i, 2, 0], [2, 14, -1], [14, j, 1]].filter(([a, b]) => b > a) : [[i, j, -1]]
+        for (const [a, b, braco] of partes) {
+          const sobe = braco < 0 ? 0 : bracos[braco] * H * .5
+          m.caixa(esq + a * k, tras, z + (4 - r) * H + sobe, (b - a) * k, fundo, H, BARRO)
+        }
+      }
+    })
+    const [ox, oz] = olhar, alto = olhos === 'fechados' ? .22 : olhos === 'contentes' ? .4 : 1, desce = olhos === 'fechados' ? .62 : 0
+    for (const i of OLHOS) {
+      const topo = z + 4 * H - desce * H + oz * H * .2
+      m.caixa(esq + i * k + ox * k * .3, tras + fundo - .02, topo - alto * H, k, .06 + k * .05, alto * H, ESCURO)
+    }
+  })
+  return { x: esq, y: tras, z, l: 16 * k, c: fundo, a: 6 * H, cx: x, cy: y, angulo: -Math.PI / 4 }
 }
 
 export class Servidores extends Mundo {
   constructor(tela, quieto) {
     super(tela, quieto)
     this.noite = .06
+    this.rodaLivre = false
     this.imagens = {}
     this.armarios = 0
     this.maximo = ARMARIOS.length
@@ -171,7 +176,7 @@ export class Servidores extends Mundo {
     this.mudou = true
   }
 
-  limites() { return { e: -Y - 1, d: X + 1, c: -PAREDE * 1.12 - 1, b: (X + Y) / 2 + 2 } }
+  volume() { return [0, 0, -1, X, Y, PAREDE] }
 
   posMini(m) {
     const { x0, y0, x1, y1 } = VOLTA, a = x1 - x0, b = y1 - y0
@@ -185,18 +190,17 @@ export class Servidores extends Mundo {
   /** Debaixo do rato: o Clawd, um Clawd pequeno, um token no chão ou um armário. */
   procurar(px, py) {
     const n = this.nitidez, x = px * n, y = py * n, dar = (o, a, b, c) => { const [u, v] = this.ponto(a, b, c); return { o, x: u / n, y: v / n } }
-    for (const p of this.presentes) if (!p.voa && this.dentro(x, y, p.x - .7, p.y - .7, 0, 1.4, 1.4, 1.6)) return dar({ tipo: 'presente', p }, p.x, p.y, 1.2)
-    const em = r => r && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]
-    for (const m of this.minis) { const [a, b] = this.posMini(m); if (em(m.ocupa)) return dar({ tipo: 'mini', m }, a, b, 1.8) }
-    for (const d of this.dormentes) if (em(d.ocupa)) { const [a, b] = ARMARIOS[d.i]; return dar({ tipo: 'dormente', d }, a + 1, b + 1, 5.4) }
-    for (let i = this.armarios - 1; i >= 0; i--) {
-      const [a, b] = ARMARIOS[i]
-      if (b > 35 && this.dentro(x, y, a, b, 0, 2, 2, 4)) return dar({ tipo: 'armario', i }, a + 1, b + 1, 4)
-    }
+    // Ganha o que estiver mais perto do olho. Os tokens contam como um pouco mais perto, por serem pequenos.
+    let perto = Infinity, achado = null
+    const ver = (t, dar) => { if (t && t < perto) { perto = t; achado = dar } }
+    const maisPerto = t => t && Math.max(1e-6, t - 2)
+    for (const p of this.presentes) if (!p.voa) ver(maisPerto(this.dentro(x, y, p.x - .7, p.y - .7, 0, 1.4, 1.4, 1.6)), () => dar({ tipo: 'presente', p }, p.x, p.y, 1.2))
+    for (const m of this.minis) ver(this.tocaEm(x, y, m.ocupa), () => { const [a, b] = this.posMini(m); return dar({ tipo: 'mini', m }, a, b, 1.8) })
+    for (const d of this.dormentes) ver(this.tocaEm(x, y, d.ocupa), () => { const [a, b] = ARMARIOS[d.i]; return dar({ tipo: 'dormente', d }, a + 1, b + 1, 5.4) })
     const { x: gx, y: gy, l, c } = GIGANTE
-    if (em(this.ocupa)) return dar({ tipo: 'clawd' }, gx + l / 2, gy + c - 4, 14 + this.salto.z)
-    for (let i = this.armarios - 1; i >= 0; i--) { const [a2, b] = ARMARIOS[i]; if (this.dentro(x, y, a2, b, 0, 2, 2, 4)) return dar({ tipo: 'armario', i }, a2 + 1, b + 1, 4) }
-    return null
+    ver(this.tocaEm(x, y, this.ocupa), () => dar({ tipo: 'clawd' }, gx + l / 2, gy + c - 4, 14 + this.salto.z))
+    for (let i = 0; i < this.armarios; i++) { const [a, b] = ARMARIOS[i]; ver(this.dentro(x, y, a, b, 0, 2, 2, 4), () => dar({ tipo: 'armario', i }, a + 1, b + 1, 4)) }
+    return achado?.() ?? null
   }
 
   /** Clicaram no Clawd: salta, fica contente e diz qualquer coisa. Cinco cliques seguidos dão festa. */
@@ -326,15 +330,12 @@ export class Servidores extends Mundo {
       if (z === 0) b.push([x, y, 0, 'pedra', 'piso'])
       else if (!x || !y) b.push([x, y, z, z === 1 || z === PAREDE ? 'barro' : 'carvaoLiso'])
     }
-    const i = this.montar(b, X, Y, PAREDE + 1), g = i.tela.getContext('2d'), { q, h } = this
-    const p = (x, y) => [(x - y + Y) * q, (x + y) * q / 2 + PAREDE * h]
-    g.fillStyle = this.tom([40, 42, 50])                  // os cabos, no chão
-    for (const { pontos } of CABOS) for (let k = 1; k < pontos.length; k++) {
-      const [[a, b2], [c, d]] = [pontos[k - 1], pontos[k]], w = .3
-      const [x0, x1, y0, y1] = [Math.min(a, c) - w, Math.max(a, c) + w, Math.min(b2, d) - w, Math.max(b2, d) + w]
-      g.beginPath(); for (const v of [p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)]) g.lineTo(...v); g.fill()
-    }
-    return i
+    return this.montar(b, X, Y, PAREDE + 1, null, () => {
+      for (const { pontos } of CABOS) for (let k = 1; k < pontos.length; k++) {           // os cabos, no chão
+        const [[a, b2], [c, d]] = [pontos[k - 1], pontos[k]], w = .3
+        this.caixa(Math.min(a, c) - w, Math.min(b2, d) - w, 1, Math.abs(c - a) + 2 * w, Math.abs(d - b2) + 2 * w, .06, [40, 42, 50])
+      }
+    })
   }
 
   armario(i) {
@@ -374,20 +375,20 @@ export class Servidores extends Mundo {
 
   /** As paredes: à esquerda o total de sempre, ao fundo os tokens de cada dia. */
   paredes() {
-    const g = this.g, claro = '#f4f1e6'
-    const fundo = (u0, z0) => (u, z) => this.ponto(u0 + u, 1, z)
+    const claro = [244, 241, 230], ouro = OURO
+    const fundo = u0 => (u, z) => [u0 + u, 1.04, z]
     const titulo = 'TOKENS POR DIA', lt = .32
-    escreverTexto(g, fundo(X / 2 - larguraTexto(titulo) * lt / 2, 0), titulo, lt, 10.9, claro)
+    escreverTexto(this, fundo(X / 2 - larguraTexto(titulo) * lt / 2), titulo, lt, 10.9, claro, [0, 1, 0])
     const dias = (this.dias ?? []).slice(-30), maior = Math.max(1, ...dias.map(d => d[1])), passo = 44 / Math.max(1, dias.length)
     dias.forEach(([, n], i) => {
       const x0 = 8 + i * passo, x1 = x0 + passo * .7, z1 = 5.3 + 4.3 * n / maior
-      g.fillStyle = i === dias.length - 1 ? `rgb(${OURO.join(' ')})` : this.tom(BARRO)
-      g.beginPath(); for (const [a, z] of [[x0, 5.3], [x1, 5.3], [x1, z1], [x0, z1]]) g.lineTo(...this.ponto(a, 1, z)); g.fill()
+      const hoje = i === dias.length - 1
+      this.caixa(x0, 1, 5.3, x1 - x0, .12, z1 - 5.3, hoje ? ouro : BARRO, hoje)
     })
     const total = (this.total ?? 0).toLocaleString('pt-PT').replace(/\D/g, ' '), ln = .72, lr = .3, rotulo = 'TOKENS NO TOTAL'
-    const lado = (l, texto) => (u, z) => this.ponto(1, Y / 2 + larguraTexto(texto) * l / 2 - u, z)
-    escreverTexto(g, lado(ln, total), total, ln, 7.6, `rgb(${OURO.join(' ')})`)
-    escreverTexto(g, lado(lr, rotulo), rotulo, lr, 10.9, claro)
+    const lado = (l, texto) => (u, z) => [1.04, Y / 2 + larguraTexto(texto) * l / 2 - u, z]
+    escreverTexto(this, lado(ln, total), total, ln, 7.6, ouro, [1, 0, 0])
+    escreverTexto(this, lado(lr, rotulo), rotulo, lr, 10.9, claro, [1, 0, 0])
   }
 
   desenhar() {
@@ -395,20 +396,15 @@ export class Servidores extends Mundo {
     if (this.paleta.preparar(this.q, this.h, this.noite)) this.imagens = {}
     this.mudou = false
     const g = this.g
-    g.fillStyle = '#121418'
-    g.fillRect(0, 0, this.L, this.A)
+    this.pintarFundo('#121418')
     this.colar(this.imagens.sala ??= this.sala(), 0, 0, -1)
     this.paredes()
-    g.strokeStyle = 'rgb(255 196 72 / .3)'                // onde vão aparecer os próximos armários
-    g.lineWidth = this.nitidez
-    g.beginPath()
+    g.globalAlpha = .35                                   // onde vão aparecer os próximos armários
     for (let i = this.armarios; i < ARMARIOS.length; i++) {
-      const [x, y] = ARMARIOS[i]
-      const cantos = [[x, y], [x + 2, y], [x + 2, y + 2], [x, y + 2]].map(([a, b]) => this.ponto(a, b))
-      cantos.forEach((p, k) => k ? g.lineTo(...p) : g.moveTo(...p))
-      g.closePath()
+      const [x, y] = ARMARIOS[i], w = .08
+      for (const [a, b, l, c] of [[0, 0, 2, w], [0, 2 - w, 2, w], [0, w, w, 2 - 2 * w], [2 - w, w, w, 2 - 2 * w]]) this.caixa(x + a, y + b, .01, l, c, .02, OURO, true)
     }
-    g.stroke()
+    g.globalAlpha = 1
     if (!this.dorme) for (const cabo of CABOS) for (let k = 0; k < 4; k++) {               // tokens a correr nos cabos
       const [x, y] = ao(cabo, (this.escoa + k * cabo.comprido / 4) % cabo.comprido)
       this.caixa(x - .22, y - .22, .02, .44, .44, .14, OURO, true)

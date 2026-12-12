@@ -22,10 +22,11 @@ const letra = c => LETRAS[c.toUpperCase()]                  // o que não tem de
 /** Quantos píxeis de largura tem um texto. */
 export const larguraTexto = texto => [...texto].reduce((n, c) => n + (letra(c) ? letra(c)[0].length + 1 : 2), -1)
 
-/** Escreve numa parede, em blocos. `ponto(u, z)` diz onde fica, no ecrã, um sítio dessa parede; `l` é o tamanho de um píxel. */
-export function escreverTexto(g, ponto, texto, l, meio, cor) {
-  g.fillStyle = cor
-  g.beginPath()
+/**
+ * Escreve numa parede, em blocos. `sitio(u, z)` diz onde fica, no mundo, um sítio dessa parede, e `n` para onde ela está virada.
+ * `l` é o tamanho de um píxel e `cor` é [r, g, b]. Com `brilha`, as letras não escurecem de noite.
+ */
+export function escreverTexto(m, sitio, texto, l, meio, cor, n, brilha = true) {
   let x = 0
   for (const c of texto) {
     const desenho = letra(c)
@@ -33,16 +34,14 @@ export function escreverTexto(g, ponto, texto, l, meio, cor) {
     desenho.forEach((linha, v) => [...linha].forEach((p, u) => {
       if (p !== '#') return
       const a = (x + u) * l, z = meio + (2.5 - v) * l
-      const cantos = [ponto(a, z), ponto(a + l, z), ponto(a + l, z - l), ponto(a, z - l)]
-      cantos.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py))
-      g.closePath()
+      m.poligono([sitio(a, z), sitio(a + l, z), sitio(a + l, z - l), sitio(a, z - l)], cor, n, brilha, 1)
     }))
     x += desenho[0].length + 1
   }
-  g.fill()
 }
 
-const escreverNome = (g, ponto, largura, meio, cor) => escreverTexto(g, ponto, 'ANTHROPIC', largura / larguraTexto('ANTHROPIC'), meio, cor)
+const escreverNome = (m, sitio, largura, meio, cor, n, brilha) => escreverTexto(m, sitio, 'ANTHROPIC', largura / larguraTexto('ANTHROPIC'), meio, cor, n, brilha)
+const CLARO = [244, 241, 230]
 
 // ---------------------------------------------------------------- o arranha-céus
 
@@ -67,11 +66,13 @@ export function montarCorpo(mundo, comLuz) {
       b.push([x, y, z, lado, r === 7 ? 'ouro' : 'barro'])
     }
   }
-  const i = mundo.montar(b, L, L, CORPO), { q, h } = mundo, g = i.tela.getContext('2d')
-  const p = (x, y, z) => [(x - y + L) * q, (x + y) * q / 2 + (CORPO - z) * h], meio = (LETREIRO[0] + LETREIRO[1]) / 2, cor = mundo.noite > .3 && !comLuz ? mundo.tom([240, 238, 230]) : '#f4f1e6'
-  escreverNome(g, (u, z) => p(.9 + u, L, z), L - 1.8, meio, cor)
-  escreverNome(g, (u, z) => p(L, L - .9 - u, z), L - 1.8, meio, cor)
-  return i
+  const meio = (LETREIRO[0] + LETREIRO[1]) / 2, brilha = !(mundo.noite > .3 && !comLuz)
+  return mundo.montar(b, L, L, CORPO, null, () => {                         // o nome, nas quatro fachadas
+    escreverNome(mundo, (u, z) => [.9 + u, L + .04, z], L - 1.8, meio, CLARO, [0, 1, 0], brilha)
+    escreverNome(mundo, (u, z) => [L + .04, L - .9 - u, z], L - 1.8, meio, CLARO, [1, 0, 0], brilha)
+    escreverNome(mundo, (u, z) => [L - .9 - u, -.04, z], L - 1.8, meio, CLARO, [0, -1, 0], brilha)
+    escreverNome(mundo, (u, z) => [-.04, .9 + u, z], L - 1.8, meio, CLARO, [-1, 0, 0], brilha)
+  })
 }
 
 // ---------------------------------------------------------------- a casa da moeda
@@ -83,6 +84,7 @@ export class Fabrica extends Mundo {
   constructor(tela, quieto) {
     super(tela, quieto)
     this.noite = .06
+    this.rodaLivre = false
     this.imagens = {}
     this.economia = { nivel: 1, pode: false, luz: 1, ritmo: 0 }
     this.golpe = Array(PRENSAS).fill(1)                   // 0 é a prensa em baixo, 1 é parada em cima
@@ -98,7 +100,7 @@ export class Fabrica extends Mundo {
     this.mudou = true
   }
 
-  limites() { return { e: -Y - 1, d: X + 1, c: -PAREDE * 1.12 - 1, b: (X + Y) / 2 + 2 } }
+  volume() { return [0, 0, -1, X, Y, PAREDE] }
 
   /** Debaixo do rato: { o: número da prensa, melhorar } ou null. */
   procurar(px, py) {
@@ -149,9 +151,7 @@ export class Fabrica extends Mundo {
       if (z === 0) b.push([x, y, 0, 'pedra', y === 6 || y === 13 ? 'escuro' : (x + y) % 2 ? 'marfim' : 'betao'])
       else if (!x || !y) b.push([x, y, z, z === 1 || z === PAREDE ? 'barro' : !y && z > 4 && z < 8 && x > 5 && x < 27 ? 'carvaoLiso' : 'marfim'])
     }
-    const i = this.montar(b, X, Y, PAREDE + 1), { q, h } = this
-    escreverNome(i.tela.getContext('2d'), (u, z) => [(6.6 + u - 1 + Y) * q, (6.6 + u + 1) * q / 2 + (PAREDE + 1 - z) * h], 19.8, 6.5, '#f4f1e6')
-    return i
+    return this.montar(b, X, Y, PAREDE + 1, null, () => escreverNome(this, (u, z) => [6.6 + u, 1.04, z], 19.8, 6.5, CLARO, [0, 1, 0]))
   }
 
   prensa(i) {
@@ -168,8 +168,7 @@ export class Fabrica extends Mundo {
     if (this.paleta.preparar(this.q, this.h, this.noite)) this.imagens = {}
     this.mudou = false
     const g = this.g, { nivel, pode, luz, custo } = this.economia
-    g.fillStyle = '#191817'
-    g.fillRect(0, 0, this.L, this.A)
+    this.pintarFundo('#191817')
     this.colar(this.imagens.sala ??= this.sala(), 0, 0, -1)
     for (let f = 0; f < 2; f++) {
       for (let i = f * COLUNAS; i < f * COLUNAS + COLUNAS; i++) {

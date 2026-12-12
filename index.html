@@ -141,7 +141,10 @@
 
   /* A cidade de tokens. */
   #cidade { position: fixed; inset: 0; background: #0c1518; }
-  #terreno { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #terreno { position: relative; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #sem-3d { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font-size: 22px; text-align: center; }
+  #sem-3d[hidden] { display: none; }
+  #cidade .tres-d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #terreno:active { cursor: grabbing; }
   #terreno:focus-visible { outline: 3px solid #ffd27a; outline-offset: -6px; }
   #camara { position: absolute; left: 28px; bottom: 28px; width: 330px; }
@@ -303,6 +306,7 @@
 </section>
 <section id="cidade" aria-label="Cidade de tokens" hidden>
   <canvas id="terreno" tabindex="0" role="img" aria-label="Uma cidade feita de blocos"></canvas>
+  <p id="sem-3d" hidden>A cidade é desenhada em 3D com WebGL 2, e este navegador não o tem ou tem-no desligado.</p>
   <p id="data" hidden></p>
   <div id="camara">
     <div class="ecra">
@@ -421,6 +425,10 @@
       <button id="perto" aria-label="Aproximar">+</button>
       <button id="longe" aria-label="Afastar">−</button>
       <button id="tudo">Ver tudo</button>
+    </div>
+    <div class="teclas">
+      <button id="rodar-esq" aria-label="Rodar para a esquerda">⟲ Rodar</button>
+      <button id="rodar-dir" aria-label="Rodar para a direita">Rodar ⟳</button>
     </div>
   </div>
 </section>

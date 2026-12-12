@@ -24,6 +24,7 @@ export class Armario extends Mundo {
   constructor(tela, quieto) {
     super(tela, quieto)
     this.noite = .08
+    this.rodaLivre = false
     this.imagens = {}
     this.i = -1
     this.partes = []
@@ -51,7 +52,7 @@ export class Armario extends Mundo {
     this.mudou = true
   }
 
-  limites() { return { e: -Y - 1, d: X + 1, c: -Math.max(PAREDE, (this.H ?? 4) + 3) * 1.12 - 2, b: (X + Y) / 2 + 2 } }
+  volume() { return [0, 0, -1, X, Y, Math.max(PAREDE, (this.H ?? 4) + 3)] }
 
   gaveta(j) { return { x: AX + 1, y: AY + 1 + (this.saidas[j] ?? 0), z: 1 + j, l: W - 2, c: D - 1, a: .82 } }
 
@@ -63,8 +64,7 @@ export class Armario extends Mundo {
       const g = this.gaveta(j)
       if (this.dentro(x, y, g.x + 4.4, g.y + 1, g.z + .8, 1.2, 1.2, 1.4)) return dar({ tipo: 'esquecido' }, g.x + 5, g.y + 1.6, g.z + 2)
     }
-    const c = this.leito
-    if (c && x >= c[0] && x <= c[0] + c[2] && y >= c[1] && y <= c[1] + c[3]) return dar({ tipo: 'dorminhoco' }, CAMA.x + CAMA.l / 2, CAMA.y + 1, 3)
+    if (this.tocaEm(x, y, this.leito)) return dar({ tipo: 'dorminhoco' }, CAMA.x + CAMA.l / 2, CAMA.y + 1, 3)
     const ordem = this.partes.map((_, k) => k).sort((a, b) => (this.saidas[b] ?? 0) - (this.saidas[a] ?? 0) || b - a)
     for (const k of ordem) {
       const g = this.gaveta(k)
@@ -149,18 +149,12 @@ export class Armario extends Mundo {
 
   /** As ventoinhas no tampo giram mais depressa quando o Claude está a trabalhar. */
   ventoinhas() {
-    const g = this.g, z = this.H + 2
+    const z = this.H + 2.01
     for (const [cx, cy] of [[AX + 2.2, AY + 2.5], [AX + 5.2, AY + 2.5]]) {
-      g.fillStyle = 'rgb(18 20 24)'
-      g.beginPath()
-      for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; g.lineTo(...this.ponto(cx + Math.cos(a) * 1.25, cy + Math.sin(a) * 1.25, z)) }
-      g.fill()
-      g.fillStyle = this.tom([150, 154, 160])
+      this.poligono(Array.from({ length: 16 }, (_, k) => { const a = k / 16 * Math.PI * 2; return [cx + Math.cos(a) * 1.25, cy + Math.sin(a) * 1.25, z] }), [18, 20, 24])
       for (let p = 0; p < 4; p++) {
         const a = this.giro + p * Math.PI / 2
-        g.beginPath()
-        for (const [r, d] of [[.2, -.18], [1.1, -.32], [1.1, .32], [.2, .18]]) g.lineTo(...this.ponto(cx + Math.cos(a + d) * r, cy + Math.sin(a + d) * r, z + .02))
-        g.fill()
+        this.poligono([[.2, -.18], [1.1, -.32], [1.1, .32], [.2, .18]].map(([r, d]) => [cx + Math.cos(a + d) * r, cy + Math.sin(a + d) * r, z + .03]), [150, 154, 160])
       }
     }
   }
@@ -177,12 +171,10 @@ export class Armario extends Mundo {
   desenhar() {
     if (this.paleta.preparar(this.q, this.h, this.noite)) this.imagens = {}
     this.mudou = false
-    const g = this.g
-    g.fillStyle = '#121418'
-    g.fillRect(0, 0, this.L, this.A)
+    this.pintarFundo('#121418')
     this.colar(this.imagens.sala ??= this.sala(), 0, 0, -1)
     const titulo = `ARMARIO ${this.i + 1}`, l = .3
-    escreverTexto(g, (u, z) => this.ponto(1, Y / 2 + larguraTexto(titulo) * l / 2 - u, z), titulo, l, 6.6, `rgb(${OURO.join(' ')})`)
+    escreverTexto(this, (u, z) => [1.04, Y / 2 + larguraTexto(titulo) * l / 2 - u, z], titulo, l, 6.6, OURO, [1, 0, 0])
     if (!this.partes.length) { this.escrever('Este armário ainda está vazio', AX + W / 2, AY + D / 2, 2, '#191817', '#f4f1e6'); return }
     const m = this.imagens.movel ??= this.movel()
     this.colar(m.fundo, AX, AY)

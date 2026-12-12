@@ -304,7 +304,14 @@ for (const id of ['placa-projetos', 'placa-soltas']) $(id).querySelector('button
 
 // ---------------------------------------------------------------- cidade
 
-const camara = montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento })
+// Sem WebGL 2 não há cidade, mas o resto da página continua a funcionar.
+const camara = (() => {
+  try { return montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento }) } catch (erro) {
+    console.error(erro)
+    $('sem-3d').hidden = false
+    return { dados() {}, entrar() {}, quadro() {}, set agora(f) {} }
+  }
+})()
 
 // ---------------------------------------------------------------- som do motor
 
