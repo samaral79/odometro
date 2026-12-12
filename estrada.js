@@ -1,6 +1,8 @@
 // O que se vê pelo para-brisas. 1 milhão de tokens = 1 km, por isso 1000 tokens = 1 metro.
 // A cidade ao fundo é o gráfico: um prédio por dia, com a altura do que se gastou nesse dia.
 
+import { acaso, sementeDe } from './planta.js'
+
 const LISBOA = { lat: 38.72, lon: -9.14 }
 const ALTURA_OLHOS = 1.35
 const MEIA_ESTRADA = 6.2
@@ -11,8 +13,8 @@ const LONGE = 900
 // ---------------------------------------------------------------- cor
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
-const misturar = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
-const rgb = (c, a = 1) => `rgb(${c.map(Math.round).join(' ')} / ${a})`
+export const misturar = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t)
+export const rgb = (c, a = 1) => `rgb(${c.map(Math.round).join(' ')} / ${a})`
 
 // Cores do céu pela altura do sol, em graus. `luz` é quanto as luzes da rua estão acesas.
 const CEUS = [
@@ -23,7 +25,7 @@ const CEUS = [
   { sol: 22, cima: '#2f7fc4', meio: '#83bce2', fundo: '#dcedf0', predio: '#64809a', serra: '#93aebd', chao: '#6d8a4e', asfalto: '#5a5d61', luz: 0 },
 ].map(c => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, typeof v === 'string' ? hex(v) : v])))
 
-function ceuPara(sol) {
+export function ceuPara(sol) {
   if (sol <= CEUS[0].sol) return CEUS[0]
   for (let i = 1; i < CEUS.length; i++) {
     const a = CEUS[i - 1], b = CEUS[i]
@@ -47,19 +49,7 @@ export function solEm(d) {
   return { altura, volta: h / 90 }
 }
 
-// Números ao acaso, mas sempre os mesmos para a mesma semente: um prédio não muda de janelas.
-function acaso(semente) {
-  let s = semente >>> 0 || 1
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0
-    let t = Math.imul(s ^ s >>> 15, 1 | s)
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
-const sementeDe = texto => [...texto].reduce((n, c) => Math.imul(n, 31) + c.charCodeAt(0) | 0, 7)
-
-function brilho(cor, tamanho = 128) {
+export function brilho(cor, tamanho = 128) {
   const c = document.createElement('canvas')
   c.width = c.height = tamanho
   const x = c.getContext('2d'), m = tamanho / 2
@@ -103,6 +93,7 @@ export class Estrada {
     this.tablier = Math.min(tablier ?? this.A, this.A)
     this.horizonte = Math.max(60, Math.round(Math.min(this.tablier, topo ?? this.A) * .76))
     this.foco = Math.max(this.L * .42, this.A * .8)
+    this.perto = Math.min(PERTO, ALTURA_OLHOS * this.foco / (this.A - this.horizonte + 1))   // o chão vai até ao fundo do ecrã
     for (const c of [this.tela, this.fundo]) {
       c.width = Math.round(this.L * this.nitidez)
       c.height = Math.round(this.A * this.nitidez)
@@ -313,12 +304,12 @@ export class Estrada {
     const x = this.x, volta = []
     x.fillStyle = tinta
     x.beginPath()
-    for (let z = LONGE; z > PERTO; z /= 1.22) {
+    for (let z = LONGE; z > this.perto; z /= 1.22) {
       const p = this.ponto(a, z)
       x.lineTo(p[0], p[1])
       volta.push(this.ponto(b, z))
     }
-    const p = this.ponto(a, PERTO), q = this.ponto(b, PERTO)
+    const p = this.ponto(a, this.perto), q = this.ponto(b, this.perto)
     x.lineTo(p[0], p[1]); x.lineTo(q[0], q[1])
     while (volta.length) { const v = volta.pop(); x.lineTo(v[0], v[1]) }
     x.fill()
@@ -361,8 +352,8 @@ export class Estrada {
     this.tira(MEIA_ESTRADA - .32, MEIA_ESTRADA - .1, this.tintas.risca)
     const CICLO = 13
     for (let k = Math.floor((this.percurso + PERTO) / CICLO); k * CICLO - this.percurso < 320; k++) {
-      const z = k * CICLO - this.percurso, a = Math.max(PERTO, z), b = z + 5
-      if (b <= PERTO) continue
+      const z = k * CICLO - this.percurso, a = Math.max(this.perto, z), b = z + 5
+      if (b <= this.perto) continue
       x.fillStyle = rgb(misturar([236, 234, 222], ceu.fundo, nevoa(a)), ceu.luz > .5 ? .8 : .95)
       this.faixa(-2.14, -1.98, b, a)
       this.faixa(1.98, 2.14, b, a)

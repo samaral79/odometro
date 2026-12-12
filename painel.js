@@ -1,3 +1,4 @@
+import { montarCamara } from './camara.js'
 import { Conducao } from './conducao.js'
 import { Estrada, solEm } from './estrada.js'
 
@@ -193,6 +194,7 @@ const guardar = (k, v) => { try { v === null ? localStorage.removeItem(k) : loca
 const ler = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
 let parcial = ler('parcial')
 let dados = null
+const aba = () => ['projetos', 'cidade'].find(a => location.hash.split('/')[0] === `#${a}`) ?? 'viagem'
 const conducao = new Conducao()
 const estrada = new Estrada($('cena'), $('fundo'), conducao)
 
@@ -230,6 +232,8 @@ function mostrar() {
   $('recorde').textContent = recorde[0] ? diaPorExtenso(recorde[0]) : 'Ainda não há'
   document.title = `${milhoes(d.total)} de tokens`
   $('resumo').textContent = `${numero(d.total)} tokens no total, ${numero(d.hoje)} hoje, ${numero(d.porMinuto)} por minuto.`
+  mostrarProjetos()
+  if (aba() === 'cidade') camara.dados(d)
   estrada.dados({ ...d, placa: v && { nome: v.destino.nome, km: numero(v.faltam) } })
 }
 
@@ -238,7 +242,9 @@ async function atualizar() {
   try {
     const r = await fetch('/dados')
     if (!r.ok) throw new Error(r.status)
-    dados = await r.json()
+    const novos = await r.json()
+    if (dados && novos.versao !== dados.versao) return location.reload()      // a página foi atualizada: esta cópia já é velha
+    dados = novos
     $('aviso').hidden = true
     mostrar()
     if (primeira && !quieto) {                            // ao ligar, os ponteiros vão ao fundo e voltam
@@ -253,6 +259,59 @@ async function atualizar() {
     estrada.ritmo = 0
   }
 }
+
+// ---------------------------------------------------------------- projetos
+
+const elemento = (nome, texto = '') => Object.assign(document.createElement(nome), { textContent: texto })
+const quilometros = n => n < 5e4 ? '< 0,1' : numero(n / 1e6, n < 1e7 ? 1 : 0)
+const LINHAS = 8                                          // o resto só aparece quando se pede
+
+function encher(placa, lista, maior, vazio) {
+  const botao = placa.querySelector('button'), todas = placa.classList.contains('todas')
+  const linhas = lista.slice(0, todas ? undefined : LINHAS).map(p => {
+    const li = elemento('li'), km = elemento('b', `${quilometros(p.tokens)} `), barra = elemento('i')
+    const sessoes = p.sessoes > 1 ? `${numero(p.sessoes)} sessões, a última a` : 'Última vez a'
+    km.append(elemento('small', 'km'))
+    barra.style.setProperty('--parte', (p.tokens / maior).toFixed(4))
+    li.classList.toggle('a-andar', p.aAndar)
+    li.append(elemento('strong', p.nome), km, elemento('small', p.aAndar ? 'A andar agora' : `${sessoes} ${diaPorExtenso(p.ultimo)}`), barra)
+    return li
+  })
+  placa.querySelector('ol').replaceChildren(...(linhas.length ? linhas : [elemento('li', vazio)]))
+  botao.hidden = lista.length <= LINHAS
+  botao.textContent = todas ? 'Ver menos' : `Ver mais ${lista.length - LINHAS}`
+  botao.setAttribute('aria-expanded', String(todas))
+}
+
+let mostrados = ''
+function mostrarProjetos() {
+  if (!dados || aba() !== 'projetos') return
+  const { projetos, soltas, total } = dados, novo = JSON.stringify([projetos, soltas])
+  if (novo === mostrados) return
+  mostrados = novo
+  const maior = Math.max(1, projetos[0]?.tokens ?? 0, soltas[0]?.tokens ?? 0)
+  encher($('placa-projetos'), projetos, maior, 'Ainda não há projetos')
+  encher($('placa-soltas'), soltas, maior, 'Não há nenhuma')
+  // O Claude Code apaga os registos antigos: esses tokens contam no total, mas já não se sabe de onde são.
+  const perdidos = total - [...projetos, ...soltas].reduce((s, p) => s + p.tokens, 0)
+  $('apagados').textContent = perdidos >= 5e4 ? `. Há mais ${quilometros(perdidos)} km de conversas que o Claude Code já apagou.` : ''
+}
+for (const id of ['placa-projetos', 'placa-soltas']) $(id).querySelector('button').addEventListener('click', () => {
+  $(id).classList.toggle('todas')
+  mostrados = ''
+  mostrarProjetos()
+})
+
+// ---------------------------------------------------------------- cidade
+
+// Sem WebGL 2 não há cidade, mas o resto da página continua a funcionar.
+const camara = (() => {
+  try { return montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento }) } catch (erro) {
+    console.error(erro)
+    $('sem-3d').hidden = false
+    return { dados() {}, entrar() {}, quadro() {}, set agora(f) {} }
+  }
+})()
 
 // ---------------------------------------------------------------- som do motor
 
@@ -347,12 +406,12 @@ cena.addEventListener('keydown', e => {
 // ---------------------------------------------------------------- andar
 
 const hora = new URLSearchParams(location.search).get('hora')     // ?hora=18.5 mostra o céu dessa hora
-if (hora !== null) estrada.agora = () => { const d = new Date(); d.setHours(Math.floor(hora), (hora % 1) * 60); return d }
+if (hora !== null) estrada.agora = camara.agora = () => { const d = new Date(); d.setHours(Math.floor(hora), (hora % 1) * 60); return d }
 
 function medir() {
   const m = $('velocidade').getBoundingClientRect(), t = $('tablier').getBoundingClientRect()
   const c = cena.getBoundingClientRect()
-  estrada.medir(m.left + m.width / 2 - c.left, t.top - c.top, m.top - m.height * .045 - c.top)
+  estrada.medir(m.left + m.width / 2 - c.left, aba() !== 'viagem' ? c.height : t.top - c.top, m.top - m.height * .045 - c.top)
   document.documentElement.style.setProperty('--horizonte', `${estrada.horizonte}px`)
   document.documentElement.style.setProperty('--volante', `${estrada.centro}px`)
   escolher(null)
@@ -408,7 +467,7 @@ function pontuar() {
 
 addEventListener('keydown', e => {
   const acao = TECLAS[e.code]
-  if (!acao || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
+  if (!acao || aba() !== 'viagem' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return
   e.preventDefault()
   comandos[acao] = true
   assumir()
@@ -433,10 +492,38 @@ function virarPara(e) {
   mexeu = performance.now()
 }
 
+function mudarAba() {
+  const qual = aba(), fora = qual !== 'viagem'
+  document.body.classList.toggle('outra-aba', fora)
+  $('projetos').hidden = qual !== 'projetos'
+  $('cidade').hidden = qual !== 'cidade'
+  $('mundo').inert = $('tablier').inert = fora
+  for (const a of $('abas').children) {
+    if (a.hash === `#${qual}`) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  }
+  medir()                                                 // sem tablier, a estrada vai até ao fundo
+  if (!fora) return
+  largar()
+  mostrarProjetos()
+  if (qual === 'cidade') {
+    if (dados) camara.dados(dados)
+    camara.entrar()
+  }
+  $(qual === 'cidade' ? 'terreno' : 'projetos').focus({ preventScroll: true })     // para as setas funcionarem logo
+}
+addEventListener('hashchange', mudarAba)
+mudarAba()
+
 let antes = performance.now(), lentos = 0, pintado = 0, inclinado = ''
 function quadro(agora) {
+  requestAnimationFrame(quadro)                           // primeiro isto: um erro numa imagem não pode parar as seguintes
   const passou = agora - antes, dt = Math.min(.05, passou / 1000), c = conducao
   antes = agora
+  if (aba() === 'cidade') {                               // a estrada fica tapada: só se trata da cidade
+    camara.quadro(dt, agora)
+    return
+  }
   if (Object.values(comandos).some(Boolean)) mexeu = agora
   else if (!c.auto && agora - mexeu > AUSENTE) largar()
 
@@ -466,7 +553,6 @@ function quadro(agora) {
   pontuar()
   if (motor.som) motor.acelerar(c.v * .06)
   for (const m of [vel, esc, dep]) m.mexer(dt)
-  requestAnimationFrame(quadro)
 }
 requestAnimationFrame(quadro)
 

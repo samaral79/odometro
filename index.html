@@ -99,12 +99,99 @@
   dt { color: var(--ecra-suave); }
   dd { margin: 0; text-align: right; font-weight: 700; }
   .teclas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .teclas button {
+  .teclas :is(button, a) {
     flex: 1; min-height: 40px; padding: 6px 10px; font: 700 15px/1.1 var(--letra); color: #f3ecd6; cursor: pointer;
     border: 0; border-radius: 6px; background: linear-gradient(#3d4547, #1d2223); box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 3px 5px rgb(0 0 0 / .5);
   }
-  .teclas button:active, .teclas button[aria-pressed=true] { background: linear-gradient(#171b1c, #2a3032); box-shadow: inset 0 2px 5px rgb(0 0 0 / .7); color: #ffcf7d; }
+  .teclas :is(button, a):active, .teclas button[aria-pressed=true] { background: linear-gradient(#171b1c, #2a3032); box-shadow: inset 0 2px 5px rgb(0 0 0 / .7); color: #ffcf7d; }
   #aviso { margin: 0 0 10px; padding: 10px 14px; border-radius: 6px; background: #f3ecd6; color: var(--tinta); }
+
+  #abas { position: fixed; z-index: 2; right: 28px; top: 22px; display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgb(10 18 24 / .62); }
+  #abas a { padding: 8px 16px; border-radius: 5px; color: #f3ecd6; text-decoration: none; font-weight: 700; }
+  #abas a:hover { background: rgb(243 236 214 / .16); }
+  #abas a[aria-current] { background: #f3ecd6; color: var(--tinta); }
+  #abas a:focus-visible, #projetos:focus-visible { outline: 3px solid #ffd27a; outline-offset: 2px; }
+
+  /* Os projetos: duas placas de autoestrada por cima da estrada. */
+  #projetos { position: fixed; inset: 0; overflow: auto; padding: 88px 28px 48px; }
+  #projetos:focus-visible { outline-offset: -6px; }
+  .portico { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px; align-items: start; max-width: 1180px; margin: 0 auto; }
+  .placa {
+    --placa: #0b4a94; position: relative; padding: 20px 26px 22px; border-radius: 16px; color: #fff;
+    background: linear-gradient(rgb(0 0 0 / calc(var(--noite) * .3)), rgb(0 0 0 / calc(var(--noite) * .3))) var(--placa);
+    border: 4px solid #fff; outline: 5px solid var(--placa); box-shadow: 0 12px 30px 5px rgb(0 0 0 / .4);
+  }
+  .placa.castanha { --placa: #6a3d1c; }
+  .placa::before, .placa::after { content: ""; position: absolute; z-index: -1; top: 100%; height: 100vh; width: 16px; background: linear-gradient(90deg, #6d7574, #c9cecb 40%, #5a6261); }
+  .placa::before { left: 14%; }
+  .placa::after { right: 14%; }
+  .placa h2 { margin: 0 0 8px; font-size: 30px; line-height: 1.1; }
+  .placa ol { list-style: none; margin: 0; padding: 0; }
+  .placa li { display: grid; grid-template-columns: 1fr auto; column-gap: 18px; align-items: center; padding: 7px 0 8px; }
+  .placa li strong { font-size: 21px; line-height: 1.15; overflow-wrap: anywhere; }
+  .placa li b { grid-row: span 2; font-size: 27px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .placa li b small { font-size: 16px; font-weight: 400; }
+  .placa li > small { font-size: 15px; color: #e4ebf2; }
+  .placa.castanha li > small { color: #f3e6d8; }
+  .placa li.a-andar > small { color: #ffd27a; font-weight: 700; }
+  .placa li i { grid-column: 1 / -1; height: 4px; margin-top: 6px; border-radius: 2px; background: linear-gradient(#fff 0 0) 0 / calc(var(--parte) * 100%) no-repeat rgb(255 255 255 / .2); }
+  .placa button { margin-top: 12px; min-height: 40px; padding: 6px 16px; border: 2px solid #fff; border-radius: 8px; background: none; color: #fff; font: 700 16px/1.1 var(--letra); cursor: pointer; }
+  .placa button:hover { background: rgb(255 255 255 / .16); }
+  .placa p { margin: 12px 0 0; font-size: 15px; }
+
+  /* A cidade de tokens. */
+  #cidade { position: fixed; inset: 0; background: #0c1518; }
+  #terreno { position: relative; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #sem-3d { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font-size: 22px; text-align: center; }
+  #sem-3d[hidden] { display: none; }
+  #cidade .tres-d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #terreno:active { cursor: grabbing; }
+  #terreno:focus-visible { outline: 3px solid #ffd27a; outline-offset: -6px; }
+  #camara { position: absolute; left: 28px; bottom: 28px; width: 330px; }
+  #camara { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 40px); }
+  #camara .ecra { min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #577361 transparent; }      /* os botões de baixo ficam sempre à vista */
+  #camara h2 { margin: 0; font-size: 25px; line-height: 1.1; }
+  #camara h3 { margin: 12px 0 6px; font-size: 16px; line-height: 1.1; }
+  #camara .teclas { flex: none; margin: 0; }
+  .teclas a { display: grid; place-items: center; text-align: center; text-decoration: none; }
+  .teclas .larga { flex-basis: 100%; }
+  .dinheiro { margin: 0; }
+  .dinheiro strong { font-size: 30px; line-height: 1.1; color: #ffc448; font-variant-numeric: tabular-nums; }
+  .dinheiro + dl { margin-top: 2px; }
+  .nivel { height: 12px; border-radius: 3px; background: linear-gradient(var(--cor, #8fd46a) 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
+  .nivel[data-estado=medio] { --cor: #ffc448; }
+  .nivel[data-estado=mau] { --cor: #ff6a4a; }
+  div.nivel { margin: 12px 0 6px; }
+  .servicos { align-items: center; margin-bottom: 6px; }
+  .maquinas { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ecra button { min-height: 36px; padding: 5px 10px; border: 2px solid #577361; border-radius: 5px; background: none; color: var(--ecra-letra); font: 700 16px/1.1 var(--letra); cursor: pointer; }
+  .maquinas button { flex: 1 0 20%; }
+  .ecra button:hover { border-color: var(--ecra-letra); }
+  .ecra button:is([aria-checked=true], [aria-pressed=true]) { background: var(--ecra-letra); border-color: var(--ecra-letra); color: var(--ecra); }
+  .ecra button:disabled { opacity: .5; cursor: default; border-color: #577361; }
+  .niveis { display: grid; gap: 10px; margin: 12px 0; }
+  .niveis > div { display: grid; grid-template-columns: 1fr 1.5fr; gap: 5px 6px; }
+  .niveis p { grid-column: 1 / -1; margin: 0; line-height: 1.2; }
+  .niveis strong, .niveis small { display: block; }
+  .nota { display: block; margin: 10px 0; }
+  .pergunta { display: grid; gap: 6px; margin-top: 12px; }
+  .pergunta label { font-weight: 700; }
+  .pergunta div { display: flex; gap: 6px; }
+  .pergunta input { flex: 1; min-width: 0; min-height: 36px; padding: 4px 10px; border: 2px solid #577361; border-radius: 5px; background: #0f1813; color: var(--ecra-letra); font: 16px/1.2 var(--letra); }
+  .pergunta input::placeholder { color: #7d9b86; }
+  .pergunta input:focus-visible { outline: 3px solid #ffd27a; outline-offset: 1px; }
+  .chave, .compra { display: block; width: 100%; margin-top: 8px; }
+  .chave[aria-checked=true]::after { content: ": ligado"; }
+  .chave[aria-checked=false]::after { content: ": desligado"; }
+  #crescer { flex: 2 !important; white-space: nowrap; }
+  #tudo { flex: 1.6 !important; white-space: nowrap; }
+  #reserva { height: 14px; margin: 12px 0 6px; border-radius: 4px; background: linear-gradient(#ffc448 0 0) 0 / calc(var(--parte, 0) * 100%) no-repeat #34493a; }
+  #data { position: absolute; left: 28px; top: 22px; margin: 0; padding: 8px 14px; border-radius: 8px; background: rgb(10 18 24 / .62); font-size: 20px; font-weight: 700; pointer-events: none; }
+  #etiqueta { z-index: 3; }
+
+  .outra-aba { overflow: hidden !important; }
+  .outra-aba #abas { background: rgb(10 18 24 / .9); }
+  .outra-aba :is(#tablier, #farois, #dica, #jogo) { visibility: hidden; }
 
   /* Sem largura para tudo ao lado: a estrada fica em cima e o tablier desce com a página. */
   @media (max-width: 1020px), (max-height: 540px) {
@@ -112,6 +199,15 @@
     body { height: auto; min-height: 100vh; overflow: visible; overflow-x: clip; }
     #mundo { height: 66vh; min-height: 380px; inset: 0 0 auto; }
     #jogo, #dica { left: 12px; top: 12px; }
+    #abas { right: 12px; top: 12px; }
+    #projetos { padding: 76px 16px 32px; }
+    #camara { left: 12px; right: 12px; bottom: 12px; width: auto; max-width: 480px; max-height: 50vh; }
+    #data { left: 12px; top: 72px; }
+    #abas a { padding: 8px 12px; }
+    .portico { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
+    .placa { padding: 16px 18px 18px; }
+    .placa::before, .placa::after { height: 40px; }
+    .placa:last-child::before, .placa:last-child::after { height: 100vh; }
     #farois { bottom: auto; height: 30vh; }
     #tablier { position: relative; height: auto; margin-top: max(42vh, 250px); padding-top: 1px; }
     .conjunto { display: grid; grid-template-columns: auto auto; justify-content: center; justify-items: center; height: auto; gap: 34px 4%; padding: 0 16px 36px; margin-top: calc(var(--d) * -.12); }
@@ -123,6 +219,7 @@
 <body>
 <h1 class="so-leitor">Conta-quilómetros de tokens do Claude Code</h1>
 <p class="so-leitor" id="resumo"></p>
+<nav id="abas" aria-label="Vistas"><a href="#viagem" aria-current="page">Viagem</a><a href="#projetos">Projetos</a><a href="#cidade">Cidade</a></nav>
 <div id="mundo">
 <canvas id="fundo" aria-hidden="true"></canvas>
 <canvas id="cena" tabindex="0" role="img" aria-label="Uma estrada com uma cidade ao fundo. Cada prédio é um dia e a altura é o que gastaste. Usa Shift e as setas para os percorrer."></canvas>
@@ -192,6 +289,149 @@
     </section>
   </div>
 </main>
+<section id="projetos" tabindex="-1" aria-label="Projetos" hidden>
+  <div class="portico">
+    <div class="placa" id="placa-projetos">
+      <h2>Projetos</h2>
+      <ol></ol>
+      <button hidden></button>
+      <p>1 km = 1 milhão de tokens<span id="apagados"></span></p>
+    </div>
+    <div class="placa castanha" id="placa-soltas">
+      <h2>Conversas sem projeto</h2>
+      <ol></ol>
+      <button hidden></button>
+    </div>
+  </div>
+</section>
+<section id="cidade" aria-label="Cidade de tokens" hidden>
+  <canvas id="terreno" tabindex="0" role="img" aria-label="Uma cidade feita de blocos"></canvas>
+  <p id="sem-3d" hidden>A cidade é desenhada em 3D com WebGL 2, e este navegador não o tem ou tem-no desligado.</p>
+  <p id="data" hidden></p>
+  <div id="camara">
+    <div class="ecra">
+      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="servidores" hidden>Sala dos servidores</span><span data-lugar="armario" hidden id="armario-nome">Armário</span><span data-lugar="underground" hidden>Underground</span></h2>
+      <div id="reserva"></div>
+      <p class="dinheiro"><strong id="dinheiro"></strong> tokens</p>
+      <dl><dt id="cabem"></dt><dd id="saldo"></dd></dl>
+      <small class="nota" id="aviso-guardar" role="alert" hidden>Este browser não está a deixar guardar o jogo. Se recarregares a página, perdes o que fizeste.</small>
+      <div data-lugar="cidade">
+        <dl class="servicos">
+          <dt>Luz</dt><dd class="nivel" id="n-luz"></dd>
+          <dt>Água</dt><dd class="nivel" id="n-agua"></dd>
+          <dt>Esgoto</dt><dd class="nivel" id="n-esgoto"></dd>
+          <dt>Humor</dt><dd class="nivel" id="n-humor"></dd>
+        </dl>
+        <small id="humor" role="status"></small>
+        <dl><dt>Habitantes</dt><dd id="habitantes"></dd></dl>
+        <small id="mudancas"></small>
+        <button class="compra" id="mais-casa"></button>
+        <dl><dt>Blocos</dt><dd id="blocos"></dd><dt>Cresce</dt><dd id="cresce"></dd></dl>
+        <small id="previsao"></small>
+        <h3>Impostos</h3>
+        <div class="maquinas" id="impostos"><button value="0">Nenhuns</button><button value="1">Normais</button><button value="2">Altos</button></div>
+        <button class="compra" id="mais-cofre"></button>
+      </div>
+      <div data-lugar="luz" hidden>
+        <div class="nivel" id="serve-luz"></div>
+        <small id="estado-luz"></small>
+        <dl>
+          <dt>Serve</dt><dd id="produz-luz"></dd>
+          <dt>Precisa agora</dt><dd id="precisa-luz"></dd>
+          <dt>Precisa na hora de ponta</dt><dd id="ponta-luz"></dd>
+          <dt>Gasta</dt><dd id="gasta-luz"></dd>
+        </dl>
+        <button class="compra" id="aumentar-luz"></button>
+        <div class="niveis" id="maquinas-luz"></div>
+        <button class="chave" role="switch" aria-checked="true" id="auto-luz">Automático</button>
+      </div>
+      <div data-lugar="agua" hidden>
+        <div class="nivel" id="serve-agua"></div>
+        <small id="estado-agua"></small>
+        <dl>
+          <dt>Serve</dt><dd id="produz-agua"></dd>
+          <dt>Precisa agora</dt><dd id="precisa-agua"></dd>
+          <dt>Precisa na hora de ponta</dt><dd id="ponta-agua"></dd>
+          <dt>Gasta</dt><dd id="gasta-agua"></dd>
+        </dl>
+        <button class="compra" id="aumentar-agua"></button>
+        <div class="niveis" id="maquinas-agua"></div>
+        <button class="chave" role="switch" aria-checked="true" id="auto-agua">Automático</button>
+      </div>
+      <div data-lugar="fabrica" hidden>
+        <small class="nota">A fábrica de tokens. Por cada token que o Claude gasta a sério, cunha mais um bocadinho para o cofre da cidade.</small>
+        <small id="estado-fabrica"></small>
+        <dl>
+          <dt>Prensas</dt><dd id="prensas"></dd>
+          <dt>Cunha</dt><dd id="bonus"></dd>
+          <dt>Agora</dt><dd id="cunha"></dd>
+          <dt>Desde sempre</dt><dd id="cunhados"></dd>
+        </dl>
+        <button class="compra" id="cunhar"></button>
+        <button class="compra" id="mais-prensa"></button>
+      </div>
+      <div data-lugar="servidores" hidden>
+        <small class="nota">O coração da fábrica. No meio está o Clawd: trabalha quando o Claude está a trabalhar, e cada sessão aberta é um Clawd pequenino.</small>
+        <dl>
+          <dt>O Clawd</dt><dd id="clawd-estado"></dd>
+          <dt>Armários</dt><dd id="armarios"></dd>
+          <dt>Sessões agora</dt><dd id="sessoes-agora"></dd>
+        </dl>
+        <small id="clawd-dica"></small>
+        <form class="pergunta" id="pergunta">
+          <label for="pergunta-texto">Pergunta ao Clawd</label>
+          <div><input id="pergunta-texto" autocomplete="off" maxlength="300" placeholder="Pergunta-lhe o que quiseres"><button id="perguntar">Perguntar</button></div>
+          <small id="resposta" role="status"></small>
+          <small>Quem responde é o Claude Haiku, pela tua subscrição do Claude Code. Gasta um bocadinho dos teus limites.</small>
+        </form>
+        <small class="nota">Carrega nele sem largar para lhe fazer festinhas.</small>
+      </div>
+      <div data-lugar="armario" hidden>
+        <small class="nota" id="armario-guarda"></small>
+        <dl><dt>Gavetas</dt><dd id="gavetas"></dd><dt>Clawd</dt><dd id="armario-clawd"></dd></dl>
+        <small id="esquecido"></small>
+        <small class="nota">Clica numa gaveta para a abrir.</small>
+      </div>
+      <div data-lugar="underground" hidden>
+        <small class="nota">Carrega num bloco, sem largar, para o partir. Todos os dias há minério novo.</small>
+        <div class="maquinas" id="andares" role="group" aria-label="Andar"><button value="0"></button><button value="1"></button><button value="2"></button></div>
+        <button class="compra" id="escavar"></button>
+        <dl><dt>Picareta</dt><dd id="picareta"></dd></dl>
+        <button class="compra" id="melhor-picareta"></button>
+        <dl><dt>Mineiros</dt><dd id="mineiros"></dd></dl>
+        <button class="compra" id="contratar"></button>
+        <h3>Esgoto</h3>
+        <div class="nivel" id="corre"></div>
+        <small id="estado-esgoto"></small>
+        <dl><dt>Entupimentos</dt><dd id="entupidos"></dd></dl>
+        <button class="chave" role="switch" aria-checked="true" id="auto-esgoto">Equipa de limpeza</button>
+        <button class="compra" id="limpar">Limpar um entupimento</button>
+        <small class="nota">O que apanhas aqui vai só para o cofre da cidade. Não conta na viagem nem nos projetos.</small>
+      </div>
+    </div>
+    <div class="teclas" data-lugar="cidade">
+      <a href="#cidade/luz">Central elétrica</a><a href="#cidade/agua">Central de água</a>
+      <a class="larga" href="#cidade/fabrica">Fábrica da Anthropic</a>
+      <a class="larga" href="#cidade/underground">Ir para o underground</a>
+    </div>
+    <div class="teclas" data-lugar="luz" hidden><a href="#cidade">Sair da central</a></div>
+    <div class="teclas" data-lugar="agua" hidden><a href="#cidade">Sair da central</a></div>
+    <div class="teclas" data-lugar="fabrica" hidden><a href="#cidade/servidores">Sala dos servidores</a><a href="#cidade">Sair da fábrica</a></div>
+    <div class="teclas" data-lugar="servidores" hidden><a href="#cidade/fabrica">Voltar às prensas</a><a href="#cidade">Sair do prédio</a></div>
+    <div class="teclas" data-lugar="armario" hidden><a id="armario-antes">Armário anterior</a><a id="armario-depois">Armário seguinte</a><a class="larga" href="#cidade/servidores">Voltar à sala</a></div>
+    <div class="teclas" data-lugar="underground" hidden><a href="#cidade">Voltar à superfície</a></div>
+    <div class="teclas">
+      <button id="crescer" data-lugar="cidade">Ver crescer</button>
+      <button id="perto" aria-label="Aproximar">+</button>
+      <button id="longe" aria-label="Afastar">−</button>
+      <button id="tudo">Ver tudo</button>
+    </div>
+    <div class="teclas">
+      <button id="rodar-esq" aria-label="Rodar para a esquerda">⟲ Rodar</button>
+      <button id="rodar-dir" aria-label="Rodar para a direita">Rodar ⟳</button>
+    </div>
+  </div>
+</section>
 <script type="module" src="painel.js"></script>
 </body>
 </html>

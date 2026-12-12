@@ -1,16 +1,17 @@
 import json
 import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from odometro import Contador, nome_modelo, sequencias
+from odometro import CASA, Contador, nome_modelo, projeto, sequencias
 
 AGORA = datetime(2026, 12, 8, 12, tzinfo=timezone.utc).timestamp()
 
 
-def linha(saida, cache=1000, quando="2026-12-08T11:58:00.000Z", modelo="claude-opus-5-5", sessao="s1"):
-    return json.dumps({"type": "assistant", "timestamp": quando, "sessionId": sessao, "message": {
+def linha(saida, cache=1000, quando="2026-12-08T11:58:00.000Z", modelo="claude-opus-5-5", sessao="s1", pasta="/tmp"):
+    return json.dumps({"type": "assistant", "timestamp": quando, "sessionId": sessao, "cwd": str(pasta), "message": {
         "model": modelo, "usage": {"output_tokens": saida, "input_tokens": 1, "cache_read_input_tokens": cache}}}) + "\n"
 
 
@@ -59,6 +60,97 @@ class Testes(unittest.TestCase):
         self.assertEqual((self.c.dados(AGORA)["total"], self.c.dados(AGORA)["modelo"]), (0, None))
         self.reg.write_text('{"usage"\n{"usage":1}\n[]\n"usage"\n' + linha(5))
         self.assertEqual(self.c.dados(AGORA)["total"], 1006)
+
+    def test_pasta_para_projeto(self):
+        casa = self.cache.parent
+        for pasta, nome in {"Projects/perseid/app": "perseid", "grao": "grao", "Documents/Projects/x": "x",
+                            "": None, "Projects": None, ".config/Claude/scratch": None, "../fora": None}.items():
+            self.assertEqual(projeto(str(casa / pasta), casa), nome, pasta)
+        copia = casa / "Projects/orbit-wt/claude-2"
+        (copia / "src").mkdir(parents=True)
+        (copia / ".git").write_text(f"gitdir: {casa}/Projects/orbit/.git/worktrees/claude-2\n")
+        self.assertEqual(projeto(str(copia / "src"), casa), "orbit")
+
+    def test_projetos_e_conversas_soltas(self):
+        titulo = lambda tipo, campo, t: json.dumps({"type": tipo, campo: t}) + "\n"
+        r = self.cache.parent / "r/p"
+        (r / "um/subagents").mkdir(parents=True)
+        (r / "um.jsonl").write_text(linha(5, pasta=CASA / "Projects/nao-existe/a") + linha(5, pasta="/tmp/x"))
+        (r / "um/subagents/z.jsonl").write_text(linha(5, pasta="/tmp/y"))
+        (r / "dois.jsonl").write_text(linha(5, quando="2026-12-01T10:00:00.000Z") + titulo("custom-title", "customTitle", "PCBs")
+                                      + titulo("ai-title", "aiTitle", "Outro"))
+        (r / "tres.jsonl").write_text(linha(0, cache=1) + titulo("ai-title", "aiTitle", None))
+        d = self.c.dados(AGORA)
+        self.assertEqual(d["projetos"], [
+            {"nome": "nao-existe", "tokens": 3 * 1006, "ultimo": "2026-12-08", "aAndar": True, "sessoes": 1}])
+        self.assertEqual([(s["nome"], s["tokens"], s["aAndar"]) for s in d["soltas"]], [("PCBs", 1006, False), ("Sem título", 2, True)])
+        self.assertEqual(sum(p["tokens"] for p in d["projetos"] + d["soltas"]), d["total"])
+
+    def test_obras_somam_o_total(self):
+        self.reg.write_text(linha(5, pasta=CASA / "Projects/x", quando="2026-12-06T10:00:00.000Z") + linha(5, pasta=CASA / "Projects/x"))
+        self.cache.write_text(json.dumps({
+            "lastComputedDate": "2026-12-07", "modelUsage": {"m": {"outputTokens": 9006}},
+            "dailyModelTokens": [{"date": "2026-12-01", "tokensByModel": {"m": 8000}}, {"date": "2026-12-06", "tokensByModel": {"m": 1006}}]}))
+        d = self.c.dados(AGORA)
+        self.assertEqual(d["obras"], [["2026-12-01", "Bairro antigo", True, 8000], ["2026-12-06", "x", False, 1006], ["2026-12-08", "x", False, 1006]])
+        self.assertEqual(sum(o[3] for o in d["obras"]), d["total"])
+
+    def test_ficheiro_em_falta_responde_404(self):
+        from odometro import PAGINAS, Pedido
+        enviado = []
+        p = Pedido.__new__(Pedido)
+        p.headers, p.path = {"Host": "localhost:7777"}, "/falta.js"
+        p.enviar = lambda codigo, *_: enviado.append(codigo)
+        PAGINAS["/falta.js"] = ("nao-existe.js", "text/javascript")
+        try:
+            p.do_GET()
+        finally:
+            del PAGINAS["/falta.js"]
+        self.assertEqual(enviado, [404])
+
+    def test_clawd(self):
+        from io import BytesIO
+        from odometro import Clawd, Pedido
+
+        class Feito:
+            def __init__(self, stdout): self.stdout = stdout
+        chamadas = []
+        clawd = Clawd(self.c, comando="claude-de-mentira")
+        import odometro
+        real = odometro.subprocess.run
+        odometro.subprocess.run = lambda args, **k: chamadas.append(args) or Feito(json.dumps({"result": " Olá! ", "is_error": False}))
+        try:
+            self.assertEqual(clawd.responder("olá", [{"quem": "clawd", "texto": "Zzz"}], {"cofre": "40 M", "x": "ignorado"}), (200, "Olá!"))
+            args = chamadas[0]
+            for opcao in ("--tools", "--strict-mcp-config", "--no-session-persistence", "--setting-sources"):
+                self.assertIn(opcao, args)
+            self.assertEqual(args[args.index("--setting-sources") + 1], "")
+            self.assertEqual(args[args.index("--tools") + 1], "")
+            pedido = args[-1]
+            self.assertIn("Clawd: Zzz", pedido)
+            self.assertIn("cofre da cidade: 40 M", pedido)
+            self.assertNotIn("ignorado", pedido)
+            self.assertEqual(clawd.responder("   ")[0], 400)
+            clawd.vezes.extend([time.time()] * Clawd.POR_MINUTO)
+            self.assertEqual(clawd.responder("mais uma")[0], 429)
+        finally:
+            odometro.subprocess.run = real
+
+        # Outro site não pode mandar a página perguntar ao Clawd.
+        def post(origem, tipo="application/json", corpo=b'{"pergunta":"ola"}'):
+            enviado = []
+            p = Pedido.__new__(Pedido)
+            p.headers = {"Host": "localhost:7777", "Origin": origem, "Content-Type": tipo, "Content-Length": str(len(corpo))}
+            p.path, p.rfile = "/clawd", BytesIO(corpo)
+            p.enviar = lambda codigo, *_: enviado.append(codigo)
+            p.clawd = type("C", (), {"responder": lambda self, *a: (200, "ok")})()
+            p.do_POST()
+            return enviado
+        self.assertEqual(post("https://exemplo.com"), [403])
+        self.assertEqual(post(None), [403])
+        self.assertEqual(post("http://localhost:7777", tipo="text/plain"), [415])
+        self.assertEqual(post("http://localhost:7777", corpo=b"{"), [400])
+        self.assertEqual(post("http://localhost:7777"), [200])
 
     def test_sequencias_e_nomes(self):
         self.assertEqual(sequencias(["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-07"], "2026-12-08"), (1, 3))
