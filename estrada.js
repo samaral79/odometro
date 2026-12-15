@@ -10,6 +10,41 @@ const CORES = [[176, 44, 36], [204, 208, 206], [42, 88, 134], [98, 108, 62], [21
 const PERTO = 3
 const LONGE = 900
 
+// ---------------------------------------------------------------- carro em 3D
+// Metros: x para a direita, y para cima, z para a frente, com a traseira em z = 0.
+
+// Oito cantos: os quatro de baixo e os quatro de cima, que podem ser mais estreitos (um tejadilho).
+const solido = ([a0, a1, b0, b1, y0], [c0, c1, d0, d1, y1]) =>
+  [[a0, y0, b0], [a1, y0, b0], [c1, y1, d0], [c0, y1, d0], [a0, y0, b1], [a1, y0, b1], [c1, y1, d1], [c0, y1, d1]]
+const LADOS = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5], [3, 2, 6, 7], [0, 1, 5, 4]]   // trás, frente, lados, cima, baixo
+const menos = (a, b) => a.map((v, i) => v - b[i])
+function peca(v, cores) {
+  const centro = v.reduce((s, q) => s.map((a, j) => a + q[j] / 8), [0, 0, 0])
+  return {
+    v, faces: LADOS.map((i, f) => {
+      const a = menos(v[i[1]], v[i[0]]), b = menos(v[i[3]], v[i[0]])
+      let normal = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+      const fora = menos(v[i[0]], centro), d = Math.hypot(...normal) || 1
+      if (normal[0] * fora[0] + normal[1] * fora[1] + normal[2] * fora[2] < 0) normal = normal.map(k => -k)
+      return { i, normal: normal.map(k => k / d), cor: cores[f] }
+    }),
+  }
+}
+const MEIO = [0, .75, 2.1]                                // à volta daqui é que roda quando voa
+const LUZ = (() => { const l = [-.35, .85, -.4], d = Math.hypot(...l); return l.map(v => v / d) })()
+const CARRO = [
+  ...[.78, 3.4].flatMap(z => [-1, 1].map(s => peca(solido([s * .52, s * .86, z - .33, z + .33, 0], [s * .52, s * .86, z - .33, z + .33, .62]), Array(6).fill('roda')))),
+  peca(solido([-.9, .9, 0, 4.2, .3], [-.9, .9, 0, 4.2, .95]), ['corpo', 'corpo', 'corpo', 'corpo', 'corpo', 'baixo']),
+  peca(solido([-.82, .82, .95, 3.05, .95], [-.68, .68, 1.4, 2.6, 1.42]), ['vidro', 'vidro', 'vidro', 'vidro', 'corpo', 'corpo']),
+  peca(solido([-.28, .28, 1.65, 2.15, 1.42], [-.28, .28, 1.65, 2.15, 1.54]), Array(6).fill('luz')),   // sessão do Claude
+]
+const CORPO = CARRO[4]
+const plano = (x0, x1, y0, y1) => [[x0, y0, -.02], [x1, y0, -.02], [x1, y1, -.02], [x0, y1, -.02]]
+const TRASEIRA = [
+  [plano(-.92, .92, .3, .44), [26, 29, 32]], [plano(-.25, .25, .5, .62), [233, 235, 228]],
+  [plano(-.84, -.56, .7, .86), [255, 59, 37]], [plano(.56, .84, .7, .86), [255, 59, 37]],
+]
+
 // ---------------------------------------------------------------- cor
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16))
@@ -476,63 +511,46 @@ export class Estrada {
     x.fillText(texto, px, py, largura)
   }
 
+  // O carro é feito de sólidos de verdade, rodados no ar à volta do meio e postos na estrada com `ponto`,
+  // por isso vê-se de lado quando está noutra faixa, por cima quando está longe e às avessas quando voa.
   carro(z, c) {
-    const { x, ceu } = this, p = this.ponto(c.x, z), e = p[2], l = e * 1.85, a = e * 1.42
-    const cor = misturar(CORES[c.cor], ceu.predio, ceu.luz * .5)
-    x.fillStyle = `rgb(0 0 0 / ${(.35 / (1 + c.y * .5)).toFixed(2)})`
-    x.beginPath(); x.ellipse(p[0], p[1], l * .58, e * .16, 0, 0, 7); x.fill()
+    const { x, ceu } = this, n = (1 - Math.exp(-z / 330)) * .8
+    const cam = this.conducao.x - .35, curva = this.curva
+    const g = c.voa ? c.giro : 0, t = c.voa ? c.tombo : 0, cg = Math.cos(g), sg = Math.sin(g), ct = Math.cos(t), st = Math.sin(t)
+    const rodar = ([px, py, pz]) => { const y = py * ct - pz * st; return [px * cg + y * sg, y * cg - px * sg, py * st + pz * ct] }
+    const mundo = v => { const r = rodar([v[0], v[1] - MEIO[1], v[2] - MEIO[2]]); return [c.x + r[0], c.y + MEIO[1] + r[1], z + MEIO[2] + r[2]] }
+    const ver = q => this.ponto(q[0], q[2], q[1])
 
-    x.save()
-    x.translate(p[0], p[1] - c.y * e)
-    if (c.voa) {                                          // no ar roda sobre o meio e dá cambalhotas
-      x.translate(0, -a / 2)
-      x.rotate(c.giro)
-      const tombo = Math.cos(c.tombo)
-      x.scale(1, Math.abs(tombo) < .18 ? .18 : tombo)
-      if (tombo < 0) this.porBaixo(l, a)
-      else { x.translate(0, a / 2); this.traseira(l, a, e, cor, c) }
-      x.restore()
-      return
+    // A sombra é a planta do carro no chão.
+    const chao = [[-1, -.2], [1, -.2], [1, 4.4], [-1, 4.4]].map(([a, b]) => this.ponto(c.x + a, z + b))
+    x.fillStyle = `rgb(0 0 0 / ${(.32 / (1 + c.y * .5)).toFixed(2)})`
+    x.beginPath(); for (const q of chao) x.lineTo(q[0], q[1]); x.fill()
+
+    const corpo = misturar(CORES[c.cor], ceu.predio, ceu.luz * .5)
+    const tinta = { corpo, vidro: misturar([60, 78, 92], ceu.meio, .4), roda: [13, 15, 18], baixo: [35, 39, 43], luz: [255, 217, 138] }
+    const pintar = (pontos, cor, sol = 1) => {
+      x.fillStyle = rgb(misturar(cor.map(v => v * sol), ceu.fundo, n))
+      x.beginPath(); for (const q of pontos) x.lineTo(q[0], q[1]); x.fill()
     }
-    this.traseira(l, a, e, cor, c)
-    x.restore()
-    if (ceu.luz > .2) for (const s of [-1, 1]) this.luz(this.vermelho, p[0] + s * l * .39, p[1] - a * .46, e * 1.7 + 8, .8 * ceu.luz)
-    if (c.sessao) this.luz(this.quente, p[0], p[1] - a * 1.1, e * 1.5 + 8, .35 + .5 * ceu.luz)
-  }
-
-  traseira(l, a, e, cor, c) {
-    const { x, ceu } = this
-    x.fillStyle = '#0d0f12'
-    x.fillRect(-l * .44, -a * .24, l * .16, a * .24)
-    x.fillRect(l * .28, -a * .24, l * .16, a * .24)
-    x.fillStyle = rgb(misturar(cor, [0, 0, 0], .12))
-    x.beginPath(); x.moveTo(-l * .42, -a * .58); x.lineTo(-l * .3, -a); x.lineTo(l * .3, -a); x.lineTo(l * .42, -a * .58); x.fill()
-    x.fillStyle = rgb(misturar([60, 78, 92], ceu.meio, .4))
-    x.beginPath(); x.moveTo(-l * .35, -a * .6); x.lineTo(-l * .26, -a * .93); x.lineTo(l * .26, -a * .93); x.lineTo(l * .35, -a * .6); x.fill()
-    x.fillStyle = rgb(cor)
-    x.beginPath(); x.roundRect(-l / 2, -a * .62, l, a * .48, e * .12); x.fill()
-    x.fillStyle = 'rgb(255 255 255 / .14)'
-    x.fillRect(-l * .46, -a * .6, l * .92, a * .05)
-    x.fillStyle = '#1a1d20'
-    x.fillRect(-l * .48, -a * .22, l * .96, a * .07)
-    x.fillStyle = '#e9ebe4'
-    x.fillRect(-l * .13, -a * .36, l * .26, a * .09)
-    x.fillStyle = '#ff3b25'
-    for (const s of [-1, 1]) x.fillRect(s * l * .39 - l * .075, -a * .52, l * .15, a * .13)
-    if (c.sessao) {                                       // a luz no tejadilho marca uma sessão do Claude
-      x.fillStyle = '#ffd98a'
-      x.beginPath(); x.roundRect(-l * .17, -a * 1.15, l * .34, a * .16, e * .05); x.fill()
+    const pecas = c.sessao ? CARRO : CARRO.slice(0, -1)
+    const cima = rodar([0, 1, 0]), m0 = mundo(MEIO)                              // visto por baixo (às avessas ou no ar), as rodas ficam à frente
+    const ordem = cima[0] * (cam - m0[0] - curva * m0[2] * m0[2]) + cima[1] * (ALTURA_OLHOS - m0[1]) - cima[2] * m0[2] < 0 ? [...pecas].reverse() : pecas
+    for (const peca of ordem) {
+      const v = peca.v.map(mundo)
+      if (v.some(q => q[2] < .6)) continue
+      const pv = v.map(ver)
+      peca.faces.forEach(({ i, normal, cor }, f) => {
+        const m = rodar(normal), meio = i.reduce((s, k) => s.map((a, j) => a + v[k][j] / 4), [0, 0, 0])
+        const olhar = [cam - meio[0] - curva * meio[2] * meio[2], ALTURA_OLHOS - meio[1], -meio[2]]
+        if (m[0] * olhar[0] + m[1] * olhar[1] + m[2] * olhar[2] <= 0) return     // virada para o outro lado
+        pintar(i.map(k => pv[k]), tinta[cor], .6 + .4 * Math.max(0, m[0] * LUZ[0] + m[1] * LUZ[1] + m[2] * LUZ[2]))
+        if (peca === CORPO && f === 0) for (const [q, cor] of TRASEIRA) pintar(q.map(mundo).map(ver), cor)
+      })
     }
-  }
-
-  porBaixo(l, a) {
-    const x = this.x
-    x.fillStyle = '#23272b'
-    x.beginPath(); x.roundRect(-l / 2, -a * .4, l, a * .8, l * .08); x.fill()
-    x.fillStyle = '#4a5157'
-    x.fillRect(-l * .06, -a * .4, l * .12, a * .8)
-    x.fillStyle = '#0a0b0d'
-    for (const s of [-1, 1]) { x.fillRect(s * l * .4 - l * .09, -a * .38, l * .18, a * .22); x.fillRect(s * l * .4 - l * .09, a * .16, l * .18, a * .22) }
+    if (c.voa) return
+    const e = this.foco / z
+    if (ceu.luz > .2) for (const s of [-1, 1]) { const p = this.ponto(c.x + s * .7, z, .78); this.luz(this.vermelho, p[0], p[1], e * 1.7 + 8, .8 * ceu.luz) }
+    if (c.sessao) { const p = this.ponto(c.x, z + 1.9, 1.5); this.luz(this.quente, p[0], p[1], e * 1.5 + 8, .35 + .5 * ceu.luz) }
   }
 
   pedaco(z, d) {
