@@ -87,16 +87,20 @@ export class Estrada {
 
   /** `centro` é o x do volante, `tablier` o y onde ele começa e `topo` o do mostrador grande. */
   medir(centro, tablier, topo) {
-    this.L = this.tela.clientWidth
-    this.A = this.tela.clientHeight
+    this.L = this.fundo.clientWidth
+    this.A = this.fundo.clientHeight
     this.centro = centro ?? this.L / 2
     this.tablier = Math.min(tablier ?? this.A, this.A)
     this.horizonte = Math.max(60, Math.round(Math.min(this.tablier, topo ?? this.A) * .76))
     this.foco = Math.max(this.L * .42, this.A * .8)
     this.perto = Math.min(PERTO, ALTURA_OLHOS * this.foco / (this.A - this.horizonte + 1))   // o chão vai até ao fundo do ecrã
-    for (const c of [this.tela, this.fundo]) {
+    // A estrada mais larga, a que custa mais a pintar, fica tapada pelo tablier: a tela da frente acaba
+    // um pouco abaixo dele, com folga para os cantos redondos e para o mundo inclinar nas curvas.
+    this.fim = Math.min(this.A, this.tablier + 64)
+    this.tela.style.height = `${this.fim}px`
+    for (const [c, alto] of [[this.tela, this.fim], [this.fundo, this.A]]) {
       c.width = Math.round(this.L * this.nitidez)
-      c.height = Math.round(this.A * this.nitidez)
+      c.height = Math.round(alto * this.nitidez)
       c.getContext('2d').setTransform(this.nitidez, 0, 0, this.nitidez, 0, 0)
     }
     this.pintarFundo()
@@ -339,14 +343,15 @@ export class Estrada {
   }
 
   desenhar(tempo) {
-    const { x, L, A, ceu } = this
+    const { x, L, ceu } = this
     if (Math.floor(this.agora() / 6e4) !== this.minuto) this.pintarFundo()
 
-    x.clearRect(0, 0, L, A)
+    x.clearRect(0, 0, L, this.fim)
     this.farolRecorde(tempo)
 
     const nevoa = z => (1 - Math.exp(-z / 330)) * .75
-    this.tira(-MEIA_ESTRADA - 1.6, MEIA_ESTRADA + 1.6, this.tintas.berma)
+    this.tira(-MEIA_ESTRADA - 1.6, -MEIA_ESTRADA + .05, this.tintas.berma)      // só as bermas: o asfalto tapava o resto
+    this.tira(MEIA_ESTRADA - .05, MEIA_ESTRADA + 1.6, this.tintas.berma)
     this.tira(-MEIA_ESTRADA, MEIA_ESTRADA, this.tintas.asfalto)
     this.tira(-MEIA_ESTRADA + .1, -MEIA_ESTRADA + .32, this.tintas.risca)
     this.tira(MEIA_ESTRADA - .32, MEIA_ESTRADA - .1, this.tintas.risca)

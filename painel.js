@@ -410,7 +410,7 @@ if (hora !== null) estrada.agora = camara.agora = () => { const d = new Date(); 
 
 function medir() {
   const m = $('velocidade').getBoundingClientRect(), t = $('tablier').getBoundingClientRect()
-  const c = cena.getBoundingClientRect()
+  const c = $('fundo').getBoundingClientRect()          // a da estrada acaba no tablier
   estrada.medir(m.left + m.width / 2 - c.left, aba() !== 'viagem' ? c.height : t.top - c.top, m.top - m.height * .045 - c.top)
   document.documentElement.style.setProperty('--horizonte', `${estrada.horizonte}px`)
   document.documentElement.style.setProperty('--volante', `${estrada.centro}px`)
@@ -420,7 +420,7 @@ function iluminar() {
   const noite = Math.min(1, Math.max(0, (4 - solEm(estrada.agora()).altura) / 10))
   document.documentElement.style.setProperty('--noite', noite.toFixed(2))
 }
-new ResizeObserver(medir).observe(cena)
+new ResizeObserver(medir).observe($('fundo'))
 iluminar()
 setInterval(iluminar, 60_000)
 medir()
@@ -515,11 +515,12 @@ function mudarAba() {
 addEventListener('hashchange', mudarAba)
 mudarAba()
 
-let antes = performance.now(), lentos = 0, pintado = 0, inclinado = ''
+let antes = performance.now(), lentos = 0, pintado = 0, inclinado = '', ecra = 1000 / 60     // ecra: o intervalo mais curto entre imagens
 function quadro(agora) {
   requestAnimationFrame(quadro)                           // primeiro isto: um erro numa imagem não pode parar as seguintes
   const passou = agora - antes, dt = Math.min(.05, passou / 1000), c = conducao
   antes = agora
+  ecra = passou > 2 && passou < ecra ? passou : ecra + (passou - ecra) * .002      // 60, 144 ou 180 Hz
   if (aba() === 'cidade') {                               // a estrada fica tapada: só se trata da cidade
     camara.quadro(dt, agora)
     return
@@ -535,7 +536,7 @@ function quadro(agora) {
     estrada.desenhar(agora / 1000)
     pintado = agora
     // Se o PC não acompanha, baixa a nitidez da paisagem. Os mostradores ficam na mesma.
-    lentos = performance.now() - t > 14 || (passou > 28 && passou < 250) ? lentos + 1 : Math.max(0, lentos - 1)
+    lentos = performance.now() - t > 14 || (passou > ecra * 1.7 && passou < 250) ? lentos + 2 : Math.max(0, lentos - 1)
     if (lentos > 60 && estrada.nitidez > .6) {
       estrada.nitidez = Math.max(.6, estrada.nitidez * .8)
       lentos = 0
