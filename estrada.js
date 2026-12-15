@@ -8,6 +8,7 @@ const ALTURA_OLHOS = 1.35
 const MEIA_ESTRADA = 6.2
 const CORES = [[176, 44, 36], [204, 208, 206], [42, 88, 134], [98, 108, 62], [214, 164, 66]]
 const PERTO = 3
+const RENTE = .4             // o mais perto do olho que um carro ainda se desenha
 const LONGE = 900
 
 // ---------------------------------------------------------------- carro em 3D
@@ -427,7 +428,7 @@ export class Estrada {
     cada(9, 430, 4, this.arvore)
     for (const m of this.marcos) if (m.em - pos > PERTO) lista.push([m.em - pos, this.marco, m.km])
     if (this.placa) cada(1000, 520, 500, this.portico)
-    for (const c of this.conducao.carros) if (c.z > PERTO) lista.push([c.z, this.carro, c])
+    for (const c of this.conducao.carros) if (c.z + 4.4 > RENTE) lista.push([c.z + 2.1, this.carro, c])
     for (const d of this.conducao.pedacos) if (d.z > 1.5) lista.push([d.z, this.pedaco, d])
     lista.sort((a, b) => b[0] - a[0])
     for (const [z, f, k] of lista) f.call(this, z, k)
@@ -513,41 +514,48 @@ export class Estrada {
 
   // O carro é feito de sólidos de verdade, rodados no ar à volta do meio e postos na estrada com `ponto`,
   // por isso vê-se de lado quando está noutra faixa, por cima quando está longe e às avessas quando voa.
-  carro(z, c) {
-    const { x, ceu } = this, n = (1 - Math.exp(-z / 330)) * .8
+  carro(_, c) {
+    const { x, ceu } = this, z = c.z, n = Math.max(0, 1 - Math.exp(-z / 330)) * .8
     const cam = this.conducao.x - .35, curva = this.curva
     const g = c.voa ? c.giro : 0, t = c.voa ? c.tombo : 0, cg = Math.cos(g), sg = Math.sin(g), ct = Math.cos(t), st = Math.sin(t)
     const rodar = ([px, py, pz]) => { const y = py * ct - pz * st; return [px * cg + y * sg, y * cg - px * sg, py * st + pz * ct] }
     const mundo = v => { const r = rodar([v[0], v[1] - MEIO[1], v[2] - MEIO[2]]); return [c.x + r[0], c.y + MEIO[1] + r[1], z + MEIO[2] + r[2]] }
-    const ver = q => this.ponto(q[0], q[2], q[1])
+    // Ao passar ao teu lado, o que já está atrás do olho corta-se, e o resto continua até sair do ecrã.
+    // Na tua faixa corta-se mais à frente: ali o que está perto está debaixo do teu capô.
+    const rente = Math.abs(c.x - this.conducao.x) < 2.2 ? 2.4 : RENTE
+    const cortar = q => q.flatMap((a, k) => {
+      const b = q[(k + 1) % q.length], fica = a[2] >= rente
+      if (fica === (b[2] >= rente)) return fica ? [a] : []
+      const t = (rente - a[2]) / (b[2] - a[2]), meio = a.map((v, j) => v + (b[j] - v) * t)
+      return fica ? [a, meio] : [meio]
+    })
+    const desenhar = (pontos, tinta) => {
+      const q = cortar(pontos)
+      if (q.length < 3) return
+      x.fillStyle = tinta
+      x.beginPath(); for (const p of q) { const s = this.ponto(p[0], p[2], p[1]); x.lineTo(s[0], s[1]) } x.fill()
+    }
 
     // A sombra é a planta do carro no chão.
-    const chao = [[-1, -.2], [1, -.2], [1, 4.4], [-1, 4.4]].map(([a, b]) => this.ponto(c.x + a, z + b))
-    x.fillStyle = `rgb(0 0 0 / ${(.32 / (1 + c.y * .5)).toFixed(2)})`
-    x.beginPath(); for (const q of chao) x.lineTo(q[0], q[1]); x.fill()
+    desenhar([[-1, -.2], [1, -.2], [1, 4.4], [-1, 4.4]].map(([a, b]) => [c.x + a, 0, z + b]), `rgb(0 0 0 / ${(.32 / (1 + c.y * .5)).toFixed(2)})`)
 
     const corpo = misturar(CORES[c.cor], ceu.predio, ceu.luz * .5)
     const tinta = { corpo, vidro: misturar([60, 78, 92], ceu.meio, .4), roda: [13, 15, 18], baixo: [35, 39, 43], luz: [255, 217, 138] }
-    const pintar = (pontos, cor, sol = 1) => {
-      x.fillStyle = rgb(misturar(cor.map(v => v * sol), ceu.fundo, n))
-      x.beginPath(); for (const q of pontos) x.lineTo(q[0], q[1]); x.fill()
-    }
+    const pintar = (pontos, cor, sol = 1) => desenhar(pontos, rgb(misturar(cor.map(v => v * sol), ceu.fundo, n)))
     const pecas = c.sessao ? CARRO : CARRO.slice(0, -1)
     const cima = rodar([0, 1, 0]), m0 = mundo(MEIO)                              // visto por baixo (às avessas ou no ar), as rodas ficam à frente
     const ordem = cima[0] * (cam - m0[0] - curva * m0[2] * m0[2]) + cima[1] * (ALTURA_OLHOS - m0[1]) - cima[2] * m0[2] < 0 ? [...pecas].reverse() : pecas
     for (const peca of ordem) {
       const v = peca.v.map(mundo)
-      if (v.some(q => q[2] < .6)) continue
-      const pv = v.map(ver)
       peca.faces.forEach(({ i, normal, cor }, f) => {
         const m = rodar(normal), meio = i.reduce((s, k) => s.map((a, j) => a + v[k][j] / 4), [0, 0, 0])
         const olhar = [cam - meio[0] - curva * meio[2] * meio[2], ALTURA_OLHOS - meio[1], -meio[2]]
         if (m[0] * olhar[0] + m[1] * olhar[1] + m[2] * olhar[2] <= 0) return     // virada para o outro lado
-        pintar(i.map(k => pv[k]), tinta[cor], .6 + .4 * Math.max(0, m[0] * LUZ[0] + m[1] * LUZ[1] + m[2] * LUZ[2]))
-        if (peca === CORPO && f === 0) for (const [q, cor] of TRASEIRA) pintar(q.map(mundo).map(ver), cor)
+        pintar(i.map(k => v[k]), tinta[cor], .6 + .4 * Math.max(0, m[0] * LUZ[0] + m[1] * LUZ[1] + m[2] * LUZ[2]))
+        if (peca === CORPO && f === 0) for (const [q, cor] of TRASEIRA) pintar(q.map(mundo), cor)
       })
     }
-    if (c.voa) return
+    if (c.voa || z < PERTO) return
     const e = this.foco / z
     if (ceu.luz > .2) for (const s of [-1, 1]) { const p = this.ponto(c.x + s * .7, z, .78); this.luz(this.vermelho, p[0], p[1], e * 1.7 + 8, .8 * ceu.luz) }
     if (c.sessao) { const p = this.ponto(c.x, z + 1.9, 1.5); this.luz(this.quente, p[0], p[1], e * 1.5 + 8, .35 + .5 * ceu.luz) }

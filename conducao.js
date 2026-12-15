@@ -152,7 +152,7 @@ export class Conducao {
         if (!this.auto) this.recorde = Math.max(this.recorde, ++this.seguidos)
       }
     }
-    this.carros = this.carros.filter(c => c.z > -16 && c.z < 700 && !c.fora)
+    this.carros = this.carros.filter(c => c.z > -16 && c.z < 700)
 
     this.novo -= Math.max(0, this.v) * dt
     if (this.novo <= 0 && this.v > 5) this.aparecer()
@@ -199,6 +199,14 @@ export class Conducao {
 
   voar(c, dt) {
     const f = c.voa
+    if (f.saltos >= 4) {                                  // já no chão: assenta, arrasta-se para a berma e fica para trás
+      const assentar = k => k + (Math.round(k / Math.PI) * Math.PI - k) * Math.min(1, dt * 6)
+      c.giro = assentar(c.giro); c.tombo = assentar(c.tombo)
+      c.x += ((c.x < 0 ? -1 : 1) * 10.4 - c.x) * Math.min(1, dt * 1.5)
+      c.v = Math.max(0, c.v - 14 * dt)
+      c.z += (c.v - this.v) * dt
+      return
+    }
     f.vy -= 13 * dt
     c.x += f.vx * dt
     c.y += f.vy * dt
@@ -210,6 +218,5 @@ export class Conducao {
     f.saltos++
     f.vy = f.saltos < 4 ? -f.vy * .48 : 0
     c.v *= .72; f.roda *= .6; f.tomba *= .6
-    if (f.saltos > 6) c.fora = true
   }
 }
