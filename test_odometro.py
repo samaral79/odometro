@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from odometro import CASA, Contador, nome_modelo, projeto, sequencias
+from odometro import CASA, Contador, codex, nome_modelo, projeto, sequencias
 
 AGORA = datetime(2026, 12, 8, 12, tzinfo=timezone.utc).timestamp()
 
@@ -94,6 +94,21 @@ class Testes(unittest.TestCase):
         d = self.c.dados(AGORA)
         self.assertEqual(d["obras"], [["2026-12-01", "Bairro antigo", True, 8000], ["2026-12-06", "x", False, 1006], ["2026-12-08", "x", False, 1006]])
         self.assertEqual(sum(o[3] for o in d["obras"]), d["total"])
+
+    def test_codex(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(codex(Path(d) / "nao-ha"))
+            for n, linhas in ((4, [(9, AGORA - 9e5, "velho")]), (5, [(800, AGORA - 86400 * 3, "gpt-a"), (200, AGORA - 60, "gpt-b"), (None, AGORA - 5e5, None)])):
+                db = sqlite3.connect(Path(d) / f"state_{n}.sqlite")
+                db.execute("create table threads (tokens_used integer, updated_at integer, model text, title text)")
+                db.executemany("insert into threads values (?, ?, ?, 'segredo')", linhas)
+                db.commit(); db.close()
+            c = codex(Path(d), AGORA)                          # lê a base mais recente, a 5
+            self.assertEqual((c["conversas"], c["tokens"], c["modelo"], c["aAndar"]), (3, 1000, "gpt-b", True))
+            self.assertNotIn("segredo", json.dumps(c))
+            (Path(d) / "state_6.sqlite").write_text("isto não é uma base de dados")
+            self.assertIsNone(codex(Path(d), AGORA))
 
     def test_ficheiro_em_falta_responde_404(self):
         from odometro import PAGINAS, Pedido

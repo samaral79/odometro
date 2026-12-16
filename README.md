@@ -76,6 +76,12 @@ You can buy up to ten presses, or click one to mint by hand. Without power they 
 
 ![Inside the token factory, with a press and conveyor belts](docs/fabrica.jpg)
 
+### The neighbours
+
+If you also use OpenAI's Codex on this computer, OpenAI moves in next to the factory: a
+glass lobby with a black tower that gains a floor for every 2.25 million tokens Codex has
+used. Its beacon lights up while Codex is working. Hover over it to compare the two.
+
 ### Server room
 
 The factory also has a server room. Each rack stands for 100 million tokens, so the room
@@ -159,6 +165,8 @@ counted too.
 
 The server only listens on `127.0.0.1` and only reads your logs. The page receives totals,
 project folder names and conversation titles, never the text of your conversations.
+From Codex it only reads how many conversations there are, their token counts, dates and
+the last model used.
 
 The one thing that leaves your computer is the chat with Clawd. When you send him a message,
 it goes to Claude through Claude Code, with your recent messages to him, today's totals,
@@ -187,4 +195,4 @@ node --test test_*.mjs
 
 ## License
 
-[GPL-3.0](LICENSE). This is a personal project, not made or endorsed by Anthropic.
+[GPL-3.0](LICENSE). This is a personal project, not made or endorsed by Anthropic or OpenAI.

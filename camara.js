@@ -397,6 +397,10 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
     if (o === 'agua') return ['Central de água', 'Clica para entrar']
     if (o === 'fabrica') return ['Anthropic', 'Fábrica de tokens. Clica para entrar']
+    if (o === 'openai') {
+      const c = dados.codex, vezes = Math.round(dados.total / c.tokens)
+      return ['OpenAI', `${c.aAndar ? 'O Codex está a trabalhar agora. ' : ''}${numero(c.conversas)} ${c.conversas === 1 ? 'conversa' : 'conversas'} no Codex, ${mil(c.tokens)} tokens${vezes > 1 ? `. A Anthropic já gastou ${numero(vezes)} vezes mais` : ''}`]
+    }
     if (o.casas) return ['Bairro de casas', `${o.casas} ${o.casas === 1 ? 'casa' : 'casas'} para ${numero(o.casas * ec.POR_CASA)} pessoas`]
     return [o.dono.nome, `${numero(o.dono.blocos)} ${o.dono.blocos === 1 ? 'bloco' : 'blocos'}${o.dono.lotes.length > 1 ? ` em ${o.dono.lotes.length} prédios` : ''}`]
   }
@@ -406,7 +410,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     cenas.servidores.rato = ev ? [ev.offsetX * cenas.servidores.nitidez, ev.offsetY * cenas.servidores.nitidez] : null
     const diz = p && descrever(p)
     etiqueta.hidden = !diz
-    terreno.style.cursor = p && typeof p.o !== 'object' && p.o !== 'cofre' || p?.o.especie || ['clawd', 'mini', 'presente', 'armario', 'dormente', 'gaveta', 'esquecido', 'dorminhoco'].includes(p?.o.tipo) ? 'pointer' : ''
+    terreno.style.cursor = p && typeof p.o !== 'object' && p.o !== 'cofre' && p.o !== 'openai' || p?.o.especie || ['clawd', 'mini', 'presente', 'armario', 'dormente', 'gaveta', 'esquecido', 'dorminhoco'].includes(p?.o.tipo) ? 'pointer' : ''
     if (!diz) return
     const [nome, resto] = diz
     etiqueta.replaceChildren(elemento('strong', nome), resto)

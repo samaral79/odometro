@@ -7,12 +7,14 @@ Só responde a este PC. Envia somas, nomes de pastas e títulos, nunca o texto d
 """
 import json
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 from collections import Counter, defaultdict, deque
+from contextlib import closing
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -77,9 +79,38 @@ def sequencias(dias, hoje):
     return atual, maior
 
 
+def codex(pasta=CASA / ".codex", agora=None):
+    """O que o Codex, da OpenAI, já gastou neste computador. None se não houver Codex.
+
+    Lê só números da base de dados dele (conversas, tokens e datas), nunca o que lá se escreveu.
+    """
+    def versao(f):
+        n = f.stem.rpartition("_")[2]
+        return int(n) if n.isdigit() else -1
+    bases = sorted(Path(pasta).glob("state_*.sqlite"), key=versao)
+    if not bases:
+        return None
+    try:
+        with closing(sqlite3.connect(f"{bases[-1].resolve().as_uri()}?mode=ro", uri=True, timeout=1)) as db:
+            n, tokens, ultima = db.execute(
+                "select count(*), coalesce(sum(tokens_used), 0), max(updated_at) from threads").fetchone()
+            modelo = db.execute(
+                "select model from threads where model is not null order by updated_at desc limit 1").fetchone()
+    except sqlite3.Error:
+        return None
+    agora = agora or time.time()
+    return {
+        "conversas": n,
+        "tokens": tokens,
+        "ultima": time.strftime("%Y-%m-%d", time.localtime(ultima)) if ultima else None,
+        "aAndar": bool(ultima and agora - ultima < JANELA),
+        "modelo": modelo[0] if modelo else None,
+    }
+
+
 class Contador:
-    def __init__(self, registos=CASA / ".claude/projects", cache=CASA / ".claude/stats-cache.json"):
-        self.registos, self.cache = Path(registos), Path(cache)
+    def __init__(self, registos=CASA / ".claude/projects", cache=CASA / ".claude/stats-cache.json", codex=CASA / ".codex"):
+        self.registos, self.cache, self.codex = Path(registos), Path(cache), Path(codex)
         self.tranca = threading.Lock()
         self.guardado = {}
         self.limpar()
@@ -231,6 +262,7 @@ class Contador:
             "projetos": projetos,
             "soltas": soltas,
             "obras": [[*o, n] for o, n in sorted(obras.items()) if n],
+            "codex": codex(self.codex, agora),
         }
 
 
