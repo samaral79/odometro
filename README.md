@@ -202,6 +202,7 @@ node --test test_*.mjs
 Copyright (C) 2026 samaral79. Released under the [GPL-3.0](LICENSE).
 
 This is a personal project, provided as is, without any warranty: see sections 15 and 16 of the
-license. It is not made, sponsored or endorsed by Anthropic or OpenAI. Anthropic, Claude and
+license. You use it at your own risk. The code is all here and has no dependencies, so read it
+before you run it if you have any doubts about what it does. It is not made, sponsored or endorsed by Anthropic or OpenAI. Anthropic, Claude and
 Claude Code are trademarks of Anthropic, and OpenAI and Codex are trademarks of OpenAI. Their
 names appear here only to say which tools the odometer reads.
