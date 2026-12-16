@@ -310,7 +310,7 @@
   <p id="data" hidden></p>
   <div id="camara">
     <div class="ecra">
-      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="servidores" hidden>Sala dos servidores</span><span data-lugar="armario" hidden id="armario-nome">Armário</span><span data-lugar="underground" hidden>Underground</span></h2>
+      <h2><span data-lugar="cidade">Cofre da cidade</span><span data-lugar="luz" hidden>Central elétrica</span><span data-lugar="agua" hidden>Central de água</span><span data-lugar="fabrica" hidden>Anthropic</span><span data-lugar="servidores" hidden>Sala dos servidores</span><span data-lugar="armario" hidden id="armario-nome">Armário</span><span data-lugar="museu" hidden>Museu da Google</span><span data-lugar="underground" hidden>Underground</span></h2>
       <div id="reserva"></div>
       <p class="dinheiro"><strong id="dinheiro"></strong> tokens</p>
       <dl><dt id="cabem"></dt><dd id="saldo"></dd></dl>
@@ -392,6 +392,11 @@
         <small id="esquecido"></small>
         <small class="nota">Clica numa gaveta para a abrir.</small>
       </div>
+      <div data-lugar="museu" hidden>
+        <small class="nota" id="museu-mes"></small>
+        <dl><dt>Andar</dt><dd id="museu-andar"></dd><dt>Tokens</dt><dd id="museu-tokens"></dd><dt>Dias</dt><dd id="museu-dias"></dd><dt>Maior dia</dt><dd id="museu-maior"></dd></dl>
+        <small class="nota">Passa o rato por um pedestal para veres o dia. O maior dia do mês tem cordão.</small>
+      </div>
       <div data-lugar="underground" hidden>
         <small class="nota">Carrega num bloco, sem largar, para o partir. Todos os dias há minério novo.</small>
         <div class="maquinas" id="andares" role="group" aria-label="Andar"><button value="0"></button><button value="1"></button><button value="2"></button></div>
@@ -419,6 +424,7 @@
     <div class="teclas" data-lugar="fabrica" hidden><a href="#cidade/servidores">Sala dos servidores</a><a href="#cidade">Sair da fábrica</a></div>
     <div class="teclas" data-lugar="servidores" hidden><a href="#cidade/fabrica">Voltar às prensas</a><a href="#cidade">Sair do prédio</a></div>
     <div class="teclas" data-lugar="armario" hidden><a id="armario-antes">Armário anterior</a><a id="armario-depois">Armário seguinte</a><a class="larga" href="#cidade/servidores">Voltar à sala</a></div>
+    <div class="teclas" data-lugar="museu" hidden><a id="museu-baixo">Andar de baixo</a><a id="museu-cima">Andar de cima</a><a class="larga" href="#cidade">Sair do museu</a></div>
     <div class="teclas" data-lugar="underground" hidden><a href="#cidade">Voltar à superfície</a></div>
     <div class="teclas">
       <button id="crescer" data-lugar="cidade">Ver crescer</button>

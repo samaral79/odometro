@@ -70,6 +70,9 @@ Object.assign(TEXTURAS, {
   branco: (u, v, face, r) => grao([236, 236, 234], .02)(u, v, face, r).map(c => c * (face !== 'c' && v === 7 ? .9 : 1)),
   vidroNegro: (u, v, face, r) => face === 'c' ? grao([34, 36, 40], .04)(u, v, face, r) : !u || v === 7 ? [196, 198, 200] : u + v === 6 || u + v === 7 ? [86, 94, 104] : grao([26, 30, 36], .05)(u, v, face, r),
   vidroAceso: (u, v, face, r) => face === 'c' ? grao([34, 36, 40], .04)(u, v, face, r) : !u || v === 7 ? [196, 198, 200] : acesa([232, 238, 250]),
+  // As cores da Google, com a aresta de baixo um pouco mais escura, como o branco.
+  ...Object.fromEntries([['azulG', [66, 133, 244]], ['vermelhoG', [234, 67, 53]], ['amareloG', [251, 188, 5]], ['verdeG', [52, 168, 83]]]
+    .map(([nome, cor]) => [nome, (u, v, face, r) => grao(cor, .03)(u, v, face, r).map(c => c * (face !== 'c' && v === 7 ? .86 : 1))])),
   musgo: (u, v, face, r) => face === 'c' || v < 2 + (u * 5 % 3 === 1) ? grao([88, 122, 62], .14)(u, v, face, r) : grao([86, 80, 78], .1)(u, v, face, r),
   cinza: grao([96, 88, 88], .12),
   ardosia: (u, v, face, r) => grao([84, 86, 100], .09)(u, v, face, r).map(c => c * (v % 3 === 2 && r() < .6 ? .78 : 1)),

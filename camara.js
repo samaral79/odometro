@@ -6,6 +6,7 @@ import * as ec from './economia.js'
 import { Fabrica } from './fabrica.js'
 import { POR_ARMARIO, Servidores } from './servidores.js'
 import { Armario } from './armario.js'
+import { Museu, meses } from './museu.js'
 import { Guardado } from './guardado.js'
 import { ANDARES, TIPOS, golpes } from './minas.js'
 import { Subsolo } from './subsolo.js'
@@ -15,12 +16,13 @@ const QUEIXAS = { luz: 'falta luz', agua: 'falta água', esgoto: 'o esgoto está
 
 export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemento }) {
   const terreno = $('terreno'), etiqueta = $('etiqueta')
-  const cenas = { cidade: new Cidade(terreno, quieto), luz: new Central(terreno, quieto, 'luz'), agua: new Central(terreno, quieto, 'agua'), fabrica: new Fabrica(terreno, quieto), servidores: new Servidores(terreno, quieto), armario: new Armario(terreno, quieto), underground: new Subsolo(terreno, quieto) }
+  const cenas = { cidade: new Cidade(terreno, quieto), luz: new Central(terreno, quieto, 'luz'), agua: new Central(terreno, quieto, 'agua'), fabrica: new Fabrica(terreno, quieto), servidores: new Servidores(terreno, quieto), armario: new Armario(terreno, quieto), museu: new Museu(terreno, quieto), underground: new Subsolo(terreno, quieto) }
   const { cidade } = cenas
   const mil = n => Math.abs(n) < 1e6 ? `${numero(n / 1e3)} mil` : milhoes(n)
   const lugar = () => cenas[location.hash.split('/')[1]] ? location.hash.split('/')[1] : 'cidade'
   const cena = () => cenas[lugar()]
   const numeroArmario = () => Math.max(0, Math.min(cenas.servidores.armarios - 1, +location.hash.split('/')[2] || 0))
+  const numeroAndar = () => Math.max(0, Math.min(meses(dados?.dias ?? []).length - 1, +location.hash.split('/')[2] || 0))
   const hoje = () => new Date().toLocaleDateString('sv')
   let dados = null, e = null, guardado = 0, andar = 0
 
@@ -51,6 +53,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       const i = numeroArmario(), s = cenas.servidores
       cenas.armario.dados({ i, conteudo: s.conteudos[i], dorminhoco: s.dormentes.find(d => d.i === i)?.nome, esquecido: ec.esquecidoPorAchar(e, hoje(), i), dia: hoje(), porMinuto: dados.porMinuto })
     }
+    if (lugar() === 'museu') cenas.museu.dados({ dias: dados.dias, andar: numeroAndar() })
     andar = Math.min(andar, e.minas.andares - 1)
     cenas.underground.dados({ cidade, entupidos: e.esgoto.entupidos, partidos: ec.partidos(e, hoje(), andar), dia: hoje(), nivel: e.esgoto.nivel, andar, mineiros: e.minas.mineiros })
     if (agora - guardado > 5000) salvar()
@@ -93,6 +96,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     else if (onde === 'fabrica') mostrarFabrica()
     else if (onde === 'servidores') mostrarServidores()
     else if (onde === 'armario') mostrarArmario()
+    else if (onde === 'museu') mostrarMuseu()
     else mostrarCentral(onde)
   }
 
@@ -193,6 +197,23 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     texto('armarios', s.armarios >= s.maximo ? `${numero(s.armarios)}, a sala está cheia` : numero(s.armarios))
     texto('sessoes-agora', s.nomes.length ? s.nomes.join(', ') : 'Nenhuma')
     texto('clawd-dica', dados.porMinuto ? 'Quando ele atirar um token, apanha-o com um clique.' : 'Acorda quando o Claude voltar a trabalhar.')
+  }
+
+  function mostrarMuseu() {
+    const i = numeroAndar(), todos = meses(dados.dias), m = todos[i]
+    texto('museu-andar', i ? `${numero(i)}.º andar` : 'Rés-do-chão')
+    if (m) {
+      const valores = [...m.dias].sort((a, b) => b[1] - a[1])
+      const nome = new Date(m.mes + '-15T12:00').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })
+      texto('museu-mes', `${nome[0].toUpperCase()}${nome.slice(1)}`)
+      texto('museu-tokens', milhoes(valores.reduce((s, [, t]) => s + t, 0)))
+      texto('museu-dias', numero(valores.length))
+      texto('museu-maior', `${diaPorExtenso(valores[0][0])}, ${milhoes(valores[0][1])}`)
+    }
+    for (const [id, j] of [['museu-baixo', i - 1], ['museu-cima', i + 1]]) {
+      $(id).hidden = j < 0 || j >= todos.length
+      $(id).href = `#cidade/museu/${j}`
+    }
   }
 
   function mostrarArmario() {
@@ -380,6 +401,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       dormente: [`Clawd do ${o.d?.nome}`, `A dormir no armário ${(o.d?.i ?? 0) + 1}, até voltares a trabalhar nele`],
       armario: cenas.servidores.quente?.i === o.i ? ['Armário a aquecer', `Clica 3 vezes para o arrefecer e ganhas ${mil(ec.valorArrefecer(e))}`] : [`Armário ${o.i + 1}`, `${guarda(o.i)}. Clica para o abrir`],
     }[o.tipo]
+    if (onde === 'museu') return o.tipo === 'dia' && [diaPorExtenso(o.dia), o.tokens ? `${milhoes(o.tokens)} de tokens${o.doMuseu ? '. O maior dia de sempre' : o.recorde ? '. O maior dia do mês' : ''}` : 'Neste dia o Claude descansou']
     if (onde === 'armario') {
       if (o.tipo === 'esquecido') return ['Token esquecido', `Clica para o apanhar: ${mil(ec.valorEsquecido(e))}`]
       if (o.tipo === 'dorminhoco') return !cenas.armario.fala && [`Clawd do ${cenas.armario.dorminhoco}`, 'Está a dormir. Clica para o acordar']
@@ -397,6 +419,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
     if (o === 'agua') return ['Central de água', 'Clica para entrar']
     if (o === 'fabrica') return ['Anthropic', 'Fábrica de tokens. Clica para entrar']
+    if (o === 'google') return ['Museu da Google', `${cidade.meses === 1 ? 'Um andar' : `${numero(cidade.meses)} andares`}, um por cada mês de tokens. Clica para entrar`]
     if (o === 'openai') {
       const c = dados.codex, vezes = Math.round(dados.total / c.tokens)
       return ['OpenAI', `${c.aAndar ? 'O Codex está a trabalhar agora. ' : ''}${numero(c.conversas)} ${c.conversas === 1 ? 'conversa' : 'conversas'} no Codex, ${mil(c.tokens)} tokens${vezes > 1 ? `. A Anthropic já gastou ${numero(vezes)} vezes mais` : ''}`]
@@ -441,6 +464,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     } else if (onde === 'fabrica') p.melhorar ? fazer(ec.melhorarFabrica) : cunhar(p.o)
     else if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
     else if (['luz', 'agua', 'fabrica'].includes(p.o)) location.hash = `cidade/${p.o}`
+    else if (p.o === 'google') location.hash = 'cidade/museu/0'
     apontar(ev)
   }
 
@@ -520,7 +544,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       cena().medir()
       mostrar()
       const onde = lugar()
-      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', fabrica: 'A fábrica de tokens por dentro', servidores: 'A sala dos servidores, com o Clawd no meio', armario: 'Um armário de servidores por dentro', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Arrasta para rodar, com o botão direito ou Shift para andar. Usa as setas para andar, Q e E para rodar, + e − para aproximar e afastar.')
+      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', fabrica: 'A fábrica de tokens por dentro', servidores: 'A sala dos servidores, com o Clawd no meio', armario: 'Um armário de servidores por dentro', museu: 'Um andar do museu da Google, com um pedestal por cada dia do mês', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Arrasta para rodar, com o botão direito ou Shift para andar. Usa as setas para andar, Q e E para rodar, + e − para aproximar e afastar.')
       if (!quieto) for (const t of telas()) t.animate([{ opacity: 0, transform: onde === 'underground' ? 'translateY(12%)' : 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' })
     },
     quadro(dt, agora) {
