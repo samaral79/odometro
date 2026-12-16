@@ -419,10 +419,10 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     if (o === 'luz') return ['Central elétrica', 'Clica para entrar']
     if (o === 'agua') return ['Central de água', 'Clica para entrar']
     if (o === 'fabrica') return ['Anthropic', 'Fábrica de tokens. Clica para entrar']
-    if (o === 'google') return ['Museu da Google', `${cidade.meses === 1 ? 'Um andar' : `${numero(cidade.meses)} andares`}, um por cada mês de tokens. Clica para entrar`]
+    if (o === 'museu') return ['Museu dos Tokens', `${cidade.meses === 1 ? 'Um andar' : `${numero(cidade.meses)} andares`}, um por cada mês de tokens. Clica para entrar`]
     if (o === 'openai') {
       const c = dados.codex, vezes = Math.round(dados.total / c.tokens)
-      return ['OpenAI', `${c.aAndar ? 'O Codex está a trabalhar agora. ' : ''}${numero(c.conversas)} ${c.conversas === 1 ? 'conversa' : 'conversas'} no Codex, ${mil(c.tokens)} tokens${vezes > 1 ? `. A Anthropic já gastou ${numero(vezes)} vezes mais` : ''}`]
+      return ['OpenAI', `${c.aAndar ? 'O Codex está a trabalhar agora. ' : ''}${numero(c.conversas)} ${c.conversas === 1 ? 'conversa' : 'conversas'} no Codex, ${mil(c.tokens)} tokens${vezes > 1 ? `. Gastaste ${numero(vezes)} vezes mais no Claude Code` : ''}`]
     }
     if (o.casas) return ['Bairro de casas', `${o.casas} ${o.casas === 1 ? 'casa' : 'casas'} para ${numero(o.casas * ec.POR_CASA)} pessoas`]
     return [o.dono.nome, `${numero(o.dono.blocos)} ${o.dono.blocos === 1 ? 'bloco' : 'blocos'}${o.dono.lotes.length > 1 ? ` em ${o.dono.lotes.length} prédios` : ''}`]
@@ -464,7 +464,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
     } else if (onde === 'fabrica') p.melhorar ? fazer(ec.melhorarFabrica) : cunhar(p.o)
     else if (onde !== 'cidade') fazer(x => p.comprar ? ec.comprarMaquina(x, onde) : p.melhorar ? ec.melhorar(x, onde, p.o) : ec.alternar(x, onde, p.o))
     else if (['luz', 'agua', 'fabrica'].includes(p.o)) location.hash = `cidade/${p.o}`
-    else if (p.o === 'google') location.hash = 'cidade/museu/0'
+    else if (p.o === 'museu') location.hash = 'cidade/museu/0'
     apontar(ev)
   }
 
@@ -544,7 +544,7 @@ export function montarCamara({ $, quieto, numero, milhoes, diaPorExtenso, elemen
       cena().medir()
       mostrar()
       const onde = lugar()
-      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', fabrica: 'A fábrica de tokens por dentro', servidores: 'A sala dos servidores, com o Clawd no meio', armario: 'Um armário de servidores por dentro', museu: 'Um andar do museu da Google, com um pedestal por cada dia do mês', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Arrasta para rodar, com o botão direito ou Shift para andar. Usa as setas para andar, Q e E para rodar, + e − para aproximar e afastar.')
+      terreno.setAttribute('aria-label', { cidade: 'A cidade de tokens', luz: 'A central elétrica por dentro', agua: 'A central de água por dentro', fabrica: 'A fábrica de tokens por dentro', servidores: 'A sala dos servidores, com o Clawd no meio', armario: 'Um armário de servidores por dentro', museu: 'Um andar do Museu dos Tokens, com um pedestal por cada dia do mês', underground: 'O esgoto, por baixo da cidade' }[onde] + '. Arrasta para rodar, com o botão direito ou Shift para andar. Usa as setas para andar, Q e E para rodar, + e − para aproximar e afastar.')
       if (!quieto) for (const t of telas()) t.animate([{ opacity: 0, transform: onde === 'underground' ? 'translateY(12%)' : 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' })
     },
     quadro(dt, agora) {

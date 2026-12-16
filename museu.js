@@ -1,4 +1,4 @@
-// O museu da Google: um andar por cada mês de tokens. Cada sala é um calendário de pedestais,
+// O Museu dos Tokens: um andar por cada mês de tokens. Cada sala é um calendário de pedestais,
 // um por dia, e em cada um está uma escultura de ouro do tamanho do que se gastou nesse dia.
 
 import { Mundo, OURO } from './blocos.js'
@@ -6,8 +6,7 @@ import { escreverTexto, larguraTexto } from './fabrica.js'
 
 const X = 20, Y = 17, PAREDE = 8
 const MESES = ['JANEIRO', 'FEVEREIRO', 'MARCO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO']
-export const CORES_ANDAR = ['azulG', 'vermelhoG', 'amareloG', 'verdeG']
-const RGB = { azulG: [66, 133, 244], vermelhoG: [234, 67, 53], amareloG: [251, 188, 5], verdeG: [52, 168, 83] }
+export const CORES_ANDAR = ['riscaAzul', 'riscaTijolo', 'riscaOcre', 'riscaSalva']
 const PEDESTAL = { l: 1.2, a: 1.3 }
 
 /** Os meses que têm tokens, do mais antigo ao mais recente: [{ mes: 'AAAA-MM', dias: Map(dia -> tokens) }] */
@@ -96,15 +95,16 @@ export class Museu extends Mundo {
     return this.montar(b, X, Y, PAREDE + 1)
   }
 
-  /** Um quadro na parede do fundo: quatro quadrados com as cores da casa, rodados a cada andar. */
+  /** Um quadro na parede do fundo: o mês num gráfico de barras de ouro, uma por dia. */
   quadro() {
-    const x0 = 6, z0 = 3.2, l = 1.5, n = [0, 1, 0], y = 1.03
-    const caixilho = [[x0 - .25, y, z0 - .25], [x0 + 2 * l + .25, y, z0 - .25], [x0 + 2 * l + .25, y, z0 + 2 * l + .25], [x0 - .25, y, z0 + 2 * l + .25]]
-    this.poligono(caixilho, [150, 112, 50], n)
-    for (let k = 0; k < 4; k++) {
-      const u = x0 + (k % 2) * l, z = z0 + Math.floor(k / 2) * l, c = RGB[CORES_ANDAR[(k + this.numero) % 4]]
-      this.poligono([[u + .06, y + .01, z + .06], [u + l - .06, y + .01, z + .06], [u + l - .06, y + .01, z + l - .06], [u + .06, y + .01, z + l - .06]], c, n)
-    }
+    const x0 = 5.4, z0 = 3, l = 4.2, a = 2.6, n = [0, 1, 0], y = 1.03
+    this.poligono([[x0 - .25, y, z0 - .25], [x0 + l + .25, y, z0 - .25], [x0 + l + .25, y, z0 + a + .25], [x0 - .25, y, z0 + a + .25]], [150, 112, 50], n)
+    this.poligono([[x0, y + .01, z0], [x0 + l, y + .01, z0], [x0 + l, y + .01, z0 + a], [x0, y + .01, z0 + a]], [24, 28, 36], n)
+    const dias = this.pedestais, maior = Math.max(1, ...dias.map(p => p.tokens)), b = l / 31
+    dias.forEach((p, k) => {
+      const h = (a - .3) * p.tokens / maior, u = x0 + .1 + k * b
+      if (h > .02) this.poligono([[u, y + .02, z0 + .15], [u + b * .7, y + .02, z0 + .15], [u + b * .7, y + .02, z0 + .15 + h], [u, y + .02, z0 + .15 + h]], OURO, n, true)
+    })
   }
 
   desenharPedestal(p) {

@@ -82,7 +82,7 @@ If you also use OpenAI's Codex on this computer, OpenAI moves in next to the fac
 glass lobby with a black tower that gains a floor for every 2.25 million tokens Codex has
 used. Its beacon lights up while Codex is working. Hover over it to compare the two.
 
-On the other side of the factory, Google runs a museum of your tokens, with one floor for every
+On the other side of the factory stands a museum of your tokens, with one floor for every
 month you've used Claude Code. Each floor is laid out like a calendar: one plinth per day, with
 a gold sculpture as tall as that day's usage. The biggest day of the month gets a velvet rope.
 
@@ -199,4 +199,9 @@ node --test test_*.mjs
 
 ## License
 
-[GPL-3.0](LICENSE). This is a personal project, not made or endorsed by Anthropic, OpenAI or Google.
+Copyright (C) 2026 samaral79. Released under the [GPL-3.0](LICENSE).
+
+This is a personal project, provided as is, without any warranty: see sections 15 and 16 of the
+license. It is not made, sponsored or endorsed by Anthropic or OpenAI. Anthropic, Claude and
+Claude Code are trademarks of Anthropic, and OpenAI and Codex are trademarks of OpenAI. Their
+names appear here only to say which tools the odometer reads.

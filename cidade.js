@@ -9,8 +9,7 @@ import { BLOCO, ESPECIAIS, LADO, PASSO, Planta, RUA, acaso, chave, sementeDe } f
 
 const CARROS = [[200, 48, 40], [232, 232, 228], [44, 96, 160], [240, 184, 48], [60, 66, 72]]
 const ALTURAS = { cofre: 16, luz: 11, agua: 12 }
-const SEDES = { openai: [1, -2], google: [-2, 1] }          // os vizinhos querem-se instalar mesmo ao lado da Anthropic
-const CORES_GOOGLE = { G: [66, 133, 244], O: [234, 67, 53], o: [251, 188, 5], g: [66, 133, 244], L: [52, 168, 83], E: [234, 67, 53] }
+const SEDES = { openai: [1, -2], museu: [-2, 1] }           // os vizinhos querem-se instalar mesmo ao lado da Anthropic
 const CANTO = '-1,-1'                                     // a célula da frente das quatro que a fábrica ocupa
 const CASAS = 4                                           // por bairro
 const CRESCER = 13                                        // segundos para ver a cidade toda a crescer
@@ -126,9 +125,9 @@ export class Cidade extends Mundo {
 
   urbanizar() {
     const { lotes } = this.planta
-    for (const c of this.celulas.values()) if (c.especial === 'openai' || c.especial === 'google') c.especial = undefined
-    const sede = this.codex && this.sitioDaSede(SEDES.openai), google = this.sitioDaSede(SEDES.google, sede)
-    for (const k of [...Object.keys(ESPECIAIS), ...lotes.keys(), ...(sede ? [sede] : []), google]) {
+    for (const c of this.celulas.values()) if (c.especial === 'openai' || c.especial === 'museu') c.especial = undefined
+    const sede = this.codex && this.sitioDaSede(SEDES.openai), museu = this.sitioDaSede(SEDES.museu, sede)
+    for (const k of [...Object.keys(ESPECIAIS), ...lotes.keys(), ...(sede ? [sede] : []), museu]) {
       const [gx, gy] = k.split(',').map(Number)
       for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) {
         const v = chave(gx + a, gy + b)
@@ -136,7 +135,7 @@ export class Cidade extends Mundo {
       }
     }
     if (sede) this.celulas.get(sede).especial = 'openai'
-    this.celulas.get(google).especial = 'google'
+    this.celulas.get(museu).especial = 'museu'
     for (const [k, c] of this.celulas) {
       c.lote = lotes.get(k)
       if (c.lote && c.lote.feitos === undefined) Object.assign(c.lote, { feitos: 0, lancados: 0, sujo: true, salto: 0, voando: 0, sorte: ruido(c.gx, c.gy, 3, 7) })
@@ -210,7 +209,7 @@ export class Cidade extends Mundo {
         continue
       }
       if (!especial && !lote?.feitos && !casas) continue
-      const alto = especial === 'openai' ? this.sedeAlto : especial === 'google' ? this.googleAlto : especial ? ALTURAS[especial] : casas ? 4 : lote.forma[lote.feitos - 1][2] + 1, x = gx * PASSO + RUA, y = gy * PASSO + RUA
+      const alto = especial === 'openai' ? this.sedeAlto : especial === 'museu' ? this.museuAlto : especial ? ALTURAS[especial] : casas ? 4 : lote.forma[lote.feitos - 1][2] + 1, x = gx * PASSO + RUA, y = gy * PASSO + RUA
       const t = this.dentro(px, py, x, y, 0, LADO, LADO, alto)
       if (t && t < perto) { perto = t; achado = { o: especial || (casas ? { casas } : lote), topo: [x + LADO / 2, y + LADO / 2, alto] } }
     }
@@ -431,12 +430,12 @@ export class Cidade extends Mundo {
     if (viva) this.luzir(x + 3.5, y + 3.5, 4.6 + andares, 5, .45 + Math.sin(this.tempo * 4) * .2)
   }
 
-  // O museu da Google: um andar por cada mês de tokens, cada um com a sua risca de cor. Lá dentro, cada andar é um mês.
-  get googleAlto() { return 3 + 2 * this.meses }
+  // O Museu dos Tokens: um andar por cada mês de tokens, cada um com a sua risca de cor. Lá dentro, cada andar é um mês.
+  get museuAlto() { return 3 + 2 * this.meses }
 
-  sedeGoogle(x, y) {
+  museu(x, y) {
     const n = this.meses, acesa = this.noite > .15 ? .2 + this.noite * .4 : 0
-    this.colar(this.guardada(`google${n}${acesa}`, () => {
+    this.colar(this.guardada(`museu${n}${acesa}`, () => {
       const b = [], borda = (u, v) => u === 1 || u === 5 || v === 1 || v === 5
       for (let v = 1; v < 6; v++) for (let u = 1; u < 6; u++) {
         const coluna = (u + v) % 2 === 0                         // a entrada é uma colunata
@@ -447,17 +446,10 @@ export class Cidade extends Mundo {
           b.push([u, v, 4 + 2 * a, CORES_ANDAR[a % 4]])
         }
       }
-      const l = 4.6 / larguraTexto('GOOGLE')
-      const escrever = (sitio, normal) => {                       // cada letra com a sua cor
-        let a = 0
-        for (const letra of 'GOOgLE') {
-          escreverTexto(this, (u, z) => sitio(a * l + u, z), letra, l, 2.5, CORES_GOOGLE[letra], normal)
-          a += larguraTexto(letra) + 1
-        }
-      }
+      const l = 3.6 / larguraTexto('MUSEU'), letras = [40, 39, 37]
       return this.montar(b, LADO, LADO, 3 + 2 * n, null, () => {
-        escrever((u, z) => [1.2 + u, 6.04, z], [0, 1, 0])
-        escrever((u, z) => [6.04, 5.8 - u, z], [1, 0, 0])
+        escreverTexto(this, (u, z) => [1.7 + u, 6.04, z], 'MUSEU', l, 2.5, letras, [0, 1, 0], false)
+        escreverTexto(this, (u, z) => [6.04, 5.3 - u, z], 'MUSEU', l, 2.5, letras, [1, 0, 0], false)
       })
     }), x, y)
   }
@@ -607,7 +599,7 @@ export class Cidade extends Mundo {
       else if (c.especial === 'agua') this.aguas(x, y)
       else if (c.especial === 'fabrica') this.fabrica(c, x, y)
       else if (c.especial === 'openai') this.sedeOpenai(x, y)
-      else if (c.especial === 'google') this.sedeGoogle(x, y)
+      else if (c.especial === 'museu') this.museu(x, y)
       else if (c.lote?.feitos || c.lote?.voando) this.predio(c)
       else if (c.casas) this.colar(this.bairro(c), x, y, subir(c), c.salto > 0 ? 1 + Math.sin(c.salto * 14) * c.salto * .15 : 1)
       else this.colar(this.jardim(c), x, y, subir(c))
