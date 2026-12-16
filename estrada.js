@@ -6,10 +6,13 @@ import { acaso, sementeDe } from './planta.js'
 const LISBOA = { lat: 38.72, lon: -9.14 }
 const ALTURA_OLHOS = 1.35
 const MEIA_ESTRADA = 6.2
+// Do que são feitas as fachadas, de dia: vidro azulado, pedra, tijolo, betão branco e vidro escuro.
+const MATERIAIS = [[112, 138, 168], [178, 162, 138], [152, 98, 80], [206, 207, 204], [66, 76, 94], [112, 138, 168]]
 const CORES = [[176, 44, 36], [204, 208, 206], [42, 88, 134], [98, 108, 62], [214, 164, 66]]
 const PERTO = 3
 const RENTE = .4             // o mais perto do olho que um carro ainda se desenha
 const LONGE = 900
+const FUNDO = .06            // quanto fundo têm os prédios da cidade, em fração do caminho até ao ponto de fuga
 
 // ---------------------------------------------------------------- carro em 3D
 // Metros: x para a direita, y para cima, z para a frente, com a traseira em z = 0.
@@ -163,6 +166,7 @@ export class Estrada {
     const x = this.fundo.getContext('2d'), { L, horizonte: H } = this
     const { altura, volta } = solEm(this.agora())
     const ceu = this.ceu = ceuPara(altura)
+    this.solX = L / 2 + volta * L * .38
     this.minuto = Math.floor(this.agora() / 6e4)
 
     const g = x.createLinearGradient(0, 0, 0, H)
@@ -180,7 +184,7 @@ export class Estrada {
       }
       this.lua(x, L * .16, H * .24, Math.max(15, H * .05))
     } else if (altura > -4) {
-      const sx = L / 2 + volta * L * .38, sy = H - Math.max(-2, altura) / 75 * H * 1.35, raio = Math.max(16, H * .055)
+      const sx = this.solX, sy = H - Math.max(-2, altura) / 75 * H * 1.35, raio = Math.max(16, H * .055)
       const b = x.createRadialGradient(sx, sy, 0, sx, sy, H * .9)
       b.addColorStop(0, 'rgb(255 244 214 / .85)'); b.addColorStop(.12, 'rgb(255 226 170 / .38)'); b.addColorStop(1, 'rgb(255 220 160 / 0)')
       x.fillStyle = b
@@ -260,43 +264,138 @@ export class Estrada {
     const passo = Math.min((L - 2 * margem) / dias.length, 62)
     const inicio = (L - passo * dias.length) / 2
     const recorde = Math.max(...this.dias.map(d => d[1]))
-    const acesa = ceu.luz
 
     dias.forEach(([dia, tokens], i) => {
-      const r = acaso(sementeDe(dia))
       const px = Math.round(inicio + i * passo), pl = Math.max(3, Math.round(passo - Math.min(5, passo * .14)))
-      const pa = Math.max(4, Math.round(tokens / recorde * H * .66)), py = H - pa
-      const eHoje = dia === this.hojeDia, escolhido = i === this.escolhido
-      const p = { dia, tokens, x: px, y: py, l: pl, a: pa, eHoje, eRecorde: tokens === recorde }
+      const pa = Math.max(4, Math.round(tokens / recorde * H * .66))
+      const r = acaso(sementeDe(dia) + 3), material = Math.floor(r() * MATERIAIS.length), estilo = r(), recua = r()
+      const p = { dia, tokens, x: px, y: H - pa, l: pl, a: pa, eHoje: dia === this.hojeDia, eRecorde: tokens === recorde, escolhido: i === this.escolhido, material, estilo: estilo < .55 ? 'grelha' : estilo < .8 ? 'faixas' : 'colunas' }
+      // Os mais altos às vezes têm o topo mais estreito. A altura não muda, que é ela que diz quanto se gastou.
+      const topo = pa > H * .26 && pl > 14 && recua < .5 && !p.eHoje ? Math.round(pa * (.12 + recua * .2)) : 0, dentro = Math.round(pl * .16)
+      p.partes = topo ? [{ x: px, l: pl, y: H - pa + topo, ate: H }, { x: px + dentro, l: pl - 2 * dentro, y: H - pa, ate: H - pa + topo }] : [{ x: px, l: pl, y: H - pa, ate: H }]
       this.predios.push(p)
+    })
+    // Em 3D, com um só ponto de fuga ao fundo da estrada: primeiro as paredes de lado, que ficam para trás,
+    // das que estão mais longe do meio para as mais perto, e depois as fachadas, todas à mesma distância.
+    const vx = this.centro ?? L / 2
+    for (const p of [...this.predios].sort((a, b) => Math.abs(b.x + b.l / 2 - vx) - Math.abs(a.x + a.l / 2 - vx))) this.parede(x, p, ceu, vx)
+    for (const p of this.predios) this.fachada(x, p, ceu, vx)
+  }
 
-      const corpo = misturar(ceu.predio, ceu.fundo, escolhido ? .22 : r() * .09)
-      const face = x.createLinearGradient(px, 0, px + pl, 0)
+  /** A grelha das janelas de um prédio: em quadrados, em faixas deitadas ou em colunas. */
+  janelas(p) {
+    const jl = p.l > 24 ? 4 : 3, ja = p.l > 24 ? 5 : 4
+    const [l, a, px, py] = p.estilo === 'faixas' ? [jl + 2, ja, jl + 2, ja + 4] : p.estilo === 'colunas' ? [jl, ja + 3, jl + 3, ja + 3] : [jl, ja, jl + 3, ja + 4]
+    const colunas = Math.floor((p.l - 4 + px - l) / px)
+    return { l, a, px, py, colunas, folga: (p.l - (colunas - 1) * px - l) / 2 }
+  }
+
+  corDaJanela(x, r, p, acesa) {
+    const sorte = r(), tom = r(), ligada = p.escolhido || sorte < (p.eHoje ? .85 : .42)
+    if (ligada && acesa > .05) x.fillStyle = tom < .75 ? `rgb(255 ${196 + tom * 40} ${110 + tom * 60} / ${(p.escolhido ? 1 : (.45 + tom * .5) * acesa).toFixed(2)})` : `rgb(190 220 255 / ${(.6 * acesa).toFixed(2)})`
+    else x.fillStyle = acesa > .5 ? 'rgb(255 255 255 / .035)' : `rgb(225 242 250 / ${p.escolhido ? .75 : .16 + sorte * .22})`
+  }
+
+  /** A cor da fachada: o material de dia, e à noite todos ficam escuros como o céu. */
+  corpo(p, ceu) {
+    const base = misturar(ceu.predio, MATERIAIS[p.material], (1 - ceu.luz) * .7)
+    return misturar(base, ceu.fundo, p.escolhido ? .22 : .04 + acaso(sementeDe(p.dia))() * .09)
+  }
+
+  /** A parede de lado que se vê: a direita nos prédios à esquerda da estrada e a esquerda nos da direita. */
+  parede(x, p, ceu, vx) {
+    for (const parte of [...p.partes].reverse()) this.lado(x, p, parte, ceu, vx)
+  }
+
+  lado(x, p, { x: qx, l: ql, y: qy }, ceu, vx) {
+    const H = this.horizonte, esquerda = qx + ql <= vx
+    if (!esquerda && qx < vx) return                           // o que está mesmo ao fundo da estrada não mostra lados
+    const xe = esquerda ? qx + ql : qx
+    // Um ponto da aresta da frente, a uma altura y, levado uma parte t do caminho para o fundo.
+    const aoFundo = (y, t) => [xe + (vx - xe) * FUNDO * t, y + (H - y) * FUNDO * t]
+    const [bx, by] = aoFundo(qy, 1)
+    if (Math.abs(bx - xe) < .6) return
+    const dia = 1 - ceu.luz, deFrente = esquerda ? this.solX > xe : this.solX < xe
+    const corpo = this.corpo(p, ceu), cor = misturar(corpo, [0, 0, 0], dia * (deFrente ? .1 : .34) + (1 - dia) * .28)
+    const g = x.createLinearGradient(xe, 0, bx, 0)
+    g.addColorStop(0, rgb(cor)); g.addColorStop(1, rgb(misturar(cor, [0, 0, 0], .25)))
+    x.fillStyle = g
+    x.beginPath(); x.moveTo(xe, qy); x.lineTo(bx, by); x.lineTo(bx, H); x.lineTo(xe, H); x.fill()
+    x.fillStyle = rgb(misturar(corpo, [255, 255, 255], .12 * dia + .04))       // a aresta do telhado
+    x.beginPath(); x.moveTo(xe, qy); x.lineTo(bx, by); x.lineTo(bx, by + 1.2); x.lineTo(xe, qy + 1.2); x.fill()
+
+    const j = this.janelas(p), colunas = Math.floor(Math.abs(bx - xe) / (p.estilo === 'faixas' ? 4 : 6))
+    if (!colunas) return
+    const r = acaso(sementeDe(p.dia) + 7), largo = p.estilo === 'faixas' ? 1 : .55
+    for (let y = qy + 6; y < H - 6; y += j.py) {
+      for (let c = 0; c < colunas; c++) {
+        const t0 = (c + .25) / colunas, t1 = (c + .25 + largo) / colunas
+        this.corDaJanela(x, r, p, ceu.luz)
+        const q = [aoFundo(y, t0), aoFundo(y, t1), aoFundo(y + j.a, t1), aoFundo(y + j.a, t0)]
+        x.beginPath(); x.moveTo(...q[0]); for (const v of q.slice(1)) x.lineTo(...v); x.fill()
+      }
+    }
+  }
+
+  fachada(x, p, ceu, vx) {
+    const H = this.horizonte, r = acaso(sementeDe(p.dia)), corpo = this.corpo(p, ceu)
+    r()                                                       // o primeiro número já foi para a cor
+    const j = this.janelas(p), topo = p.partes.at(-1)
+    for (const q of p.partes) {
+      const face = x.createLinearGradient(q.x, 0, q.x + q.l, 0)
       face.addColorStop(0, rgb(misturar(corpo, [255, 255, 255], .07))); face.addColorStop(.7, rgb(corpo)); face.addColorStop(1, rgb(misturar(corpo, [0, 0, 0], .22)))
       x.fillStyle = face
-      x.fillRect(px, py, pl, pa)
+      x.fillRect(q.x, q.y, q.l, q.ate - q.y)
+      x.fillStyle = rgb(misturar(corpo, [255, 255, 255], .14 * (1 - ceu.luz) + .05))    // o parapeito
+      x.fillRect(q.x, q.y, q.l, 1.5)
+    }
 
-      // O telhado é só feitio, e é baixo para não mexer na leitura das alturas.
-      x.fillStyle = rgb(corpo)
-      if (pl > 12 && pa > 24 && !eHoje) {
-        const feitio = r()
-        if (feitio < .35) x.fillRect(px + pl * .28, py - 4, pl * .4, 4)
-        else if (feitio < .6) x.fillRect(px + pl * .5, py - 11, 1.5, 11)
-        else if (feitio < .8) { x.fillRect(px + pl * .15, py - 3, pl * .2, 3); x.fillRect(px + pl * .6, py - 5, pl * .22, 5) }
-      }
+    // O telhado é só feitio, e é baixo para não mexer na leitura das alturas. Também tem fundo.
+    if (topo.l > 12 && p.a > 24 && !p.eHoje) {
+      const { x: px, y: py, l: pl } = topo, feitio = r(), caixa = (a, l, alto) => this.caixinha(x, px + pl * a, py, pl * l, alto, corpo, ceu, vx)
+      if (feitio < .3) caixa(.28, .4, 4)
+      else if (feitio < .5) { x.fillStyle = rgb(corpo); x.fillRect(px + pl * .5, py - 11, 1.5, 11) }
+      else if (feitio < .72) { caixa(.15, .2, 3); caixa(.6, .22, 5) }
+      else this.deposito(x, px + pl * .62, py, Math.min(9, pl * .22), corpo, ceu)
+    }
 
-      const jl = pl > 24 ? 4 : 3, ja = pl > 24 ? 5 : 4, colunas = Math.floor((pl - 4) / (jl + 3)), folga = (pl - colunas * (jl + 3) + 3) / 2
-      for (let y = py + 6; y < H - 6; y += ja + 4) {
-        for (let c = 0; c < colunas; c++) {
-          const sorte = r(), tom = r()
-          const ligada = escolhido || sorte < (eHoje ? .85 : .42)
-          if (ligada && acesa > .05) x.fillStyle = tom < .75 ? `rgb(255 ${196 + tom * 40} ${110 + tom * 60} / ${(escolhido ? 1 : (.45 + tom * .5) * acesa).toFixed(2)})` : `rgb(190 220 255 / ${(.6 * acesa).toFixed(2)})`
-          else x.fillStyle = acesa > .5 ? 'rgb(255 255 255 / .035)' : `rgb(225 242 250 / ${escolhido ? .75 : .16 + sorte * .22})`
-          x.fillRect(px + folga + c * (jl + 3), y, jl, ja)
+    // As janelas seguem uma grelha só, para ficarem alinhadas no topo mais estreito.
+    for (const q of p.partes) {
+      for (let y = p.y + 6; y < H - 6; y += j.py) {
+        if (y < q.y + 5 || y + j.a > q.ate - (q.ate < H ? 2 : 0)) continue
+        for (let c = 0; c < j.colunas; c++) {
+          const wx = p.x + j.folga + c * j.px
+          if (wx < q.x + 2 || wx + j.l > q.x + q.l - 2) continue
+          this.corDaJanela(x, r, p, ceu.luz)
+          x.fillRect(wx, y, j.l, j.a)
         }
       }
-      if (eHoje) this.grua(x, p, ceu)
-    })
+    }
+    if (p.eHoje) this.grua(x, p, ceu)
+  }
+
+  /** Uma caixa no telhado (casa das máquinas), com a parede de lado virada para o meio. */
+  caixinha(x, cx, chao, l, alto, corpo, ceu, vx) {
+    const H = this.horizonte, esquerda = cx + l <= vx, xe = esquerda ? cx + l : cx
+    if (esquerda || cx >= vx) {
+      const t = FUNDO * .35, bx = xe + (vx - xe) * t, topo = chao - alto
+      x.fillStyle = rgb(misturar(corpo, [0, 0, 0], .3))
+      x.beginPath(); x.moveTo(xe, topo); x.lineTo(bx, topo + (H - topo) * t); x.lineTo(bx, chao); x.lineTo(xe, chao); x.fill()
+    }
+    x.fillStyle = rgb(corpo)
+    x.fillRect(cx, chao - alto, l, alto)
+  }
+
+  /** Um depósito de água redondo, em pernas, como nos telhados de Nova Iorque. */
+  deposito(x, cx, chao, l, corpo, ceu) {
+    const cor = misturar(corpo, [140, 100, 70], .35 * (1 - ceu.luz)), alto = l * 1.05, pernas = l * .45, topo = chao - pernas - alto
+    x.fillStyle = rgb(misturar(cor, [0, 0, 0], .2))
+    x.fillRect(cx + l * .12, chao - pernas, 1, pernas); x.fillRect(cx + l * .82, chao - pernas, 1, pernas)
+    const g = x.createLinearGradient(cx, 0, cx + l, 0)
+    g.addColorStop(0, rgb(misturar(cor, [255, 255, 255], .1))); g.addColorStop(.6, rgb(cor)); g.addColorStop(1, rgb(misturar(cor, [0, 0, 0], .3)))
+    x.fillStyle = g
+    x.fillRect(cx, topo, l, alto)
+    x.beginPath(); x.moveTo(cx - .5, topo); x.lineTo(cx + l / 2, topo - l * .4); x.lineTo(cx + l + .5, topo); x.fill()      // o chapéu
   }
 
   // O prédio de hoje ainda está em obras.
